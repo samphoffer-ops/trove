@@ -1,4 +1,4 @@
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet, Platform, ViewStyle } from 'react-native';
 import { Colors } from '@/lib/theme';
 
 // The app (as opposed to the marketing site, which has its own wider
@@ -24,3 +24,14 @@ const styles = StyleSheet.create({
   outer: { flex: 1, width: '100%', alignItems: 'center', backgroundColor: Colors.bg },
   inner: { flex: 1, width: '100%' },
 });
+
+// For screens whose ScrollView should keep spanning the whole window (so the
+// wheel and scrollbar work anywhere on a desktop page) while the content and
+// header sit in the same centered column as everything else: apply this to
+// the scroll content container and the header row instead of wrapping the
+// screen in WebFrame. Empty on native.
+export const WEB_CONTENT_MAX_WIDTH = 1100;
+export function webColumn(maxWidth: number = WEB_CONTENT_MAX_WIDTH): ViewStyle {
+  if (Platform.OS !== 'web') return {};
+  return { width: '100%', maxWidth, alignSelf: 'center' };
+}

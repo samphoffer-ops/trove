@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TroveLockup } from '@/components/TroveLockup';
 import { GearIcon, ProfileIcon } from '@/components/Icons';
 import { Colors, Radius, Spacing } from '@/lib/theme';
+import { webColumn } from '@/components/WebFrame';
 
 const CONTROL_SIZE = 44; // Apple's minimum hit target
 
@@ -34,32 +35,36 @@ export function Glass({ style, children }: { style: ViewStyle; children: ReactNo
   );
 }
 
-// Lockup left; profile and settings right (design spec §7).
-export function GlassHeader() {
+// Lockup left; profile and settings right (design spec §7). On web the
+// controls sit in the same centered column as the screen's content, so on a
+// desktop window they line up with the grid instead of the window edges.
+export function GlassHeader({ maxWidth }: { maxWidth?: number } = {}) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.root, { paddingTop: insets.top + Spacing[4] }]} pointerEvents="box-none">
-      <Pressable
-        onPress={() => router.navigate('/(tabs)/feed')}
-        accessibilityRole="button"
-        accessibilityLabel="Trove, go to feed"
-      >
-        <Glass style={styles.logoCapsule}>
-          <TroveLockup size="sm" color={Colors.text} />
-        </Glass>
-      </Pressable>
+      <View style={[styles.row, webColumn(maxWidth)]} pointerEvents="box-none">
+        <Pressable
+          onPress={() => router.navigate('/(tabs)/feed')}
+          accessibilityRole="button"
+          accessibilityLabel="Trove, go to feed"
+        >
+          <Glass style={styles.logoCapsule}>
+            <TroveLockup size="sm" color={Colors.text} />
+          </Glass>
+        </Pressable>
 
-      <View style={styles.actions}>
-        <Pressable onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile">
-          <Glass style={styles.circle}>
-            <ProfileIcon color={Colors.text} size={20} />
-          </Glass>
-        </Pressable>
-        <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Settings">
-          <Glass style={styles.circle}>
-            <GearIcon color={Colors.text} size={20} />
-          </Glass>
-        </Pressable>
+        <View style={styles.actions}>
+          <Pressable onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile">
+            <Glass style={styles.circle}>
+              <ProfileIcon color={Colors.text} size={20} />
+            </Glass>
+          </Pressable>
+          <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Settings">
+            <Glass style={styles.circle}>
+              <GearIcon color={Colors.text} size={20} />
+            </Glass>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -70,12 +75,10 @@ const styles = StyleSheet.create({
     position:          'absolute',
     top: 0, left: 0, right: 0,
     zIndex:            10,
-    flexDirection:     'row',
-    alignItems:        'center',
-    justifyContent:    'space-between',
     paddingHorizontal: Spacing[5],
     paddingBottom:     Spacing[4],
   },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   actions: { flexDirection: 'row', gap: Spacing[3] },
   logoCapsule: {
     height:            CONTROL_SIZE,

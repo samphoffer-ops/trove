@@ -12,6 +12,7 @@ import { MasonryGrid } from '@/components/MasonryGrid';
 import { EditorialBento } from '@/components/EditorialBento';
 import { QuickActionsMenu, QuickAction } from '@/components/QuickActionsMenu';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
+import { webColumn } from '@/components/WebFrame';
 import { BookmarkIcon, CloseIcon } from '@/components/Icons';
 import { Product } from '@/types';
 import { Colors, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/lib/theme';
@@ -264,7 +265,7 @@ export default function FeedScreen() {
         showsVerticalScrollIndicator={false}
         scrollsToTop={true}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} progressViewOffset={headerInset} />}
-        contentContainerStyle={isEmpty ? styles.contentEmpty : [styles.content, { paddingTop: headerInset }]}
+        contentContainerStyle={[isEmpty ? styles.contentEmpty : [styles.content, { paddingTop: headerInset }], webColumn()]}
         onScroll={handleScroll}
         scrollEventThrottle={16}
       >

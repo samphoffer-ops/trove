@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBoardStore } from '@/store/useBoardStore';
@@ -8,11 +8,36 @@ import { Board } from '@/types';
 import { PlusIcon } from '@/components/Icons';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
 import { BoardBento } from '@/components/BoardBento';
+import { webColumn, WEB_CONTENT_MAX_WIDTH } from '@/components/WebFrame';
 
 // Board creation is the formSheet route at app/board/new.tsx (spec §4:
 // secondary flows open as bottom sheets).
 function openCreateSheet() {
   router.push('/board/new');
+}
+
+// iOS shows one full-width bento per board. A wide web window would make
+// each one huge, so web lays them out as a grid inside the content column:
+// as many columns as fit at about BOARD_TARGET_WIDTH each, up to three.
+const BOARD_TARGET_WIDTH = 320;
+const MAX_BOARD_COLUMNS = 3;
+
+function useBoardColumns() {
+  const { width } = useWindowDimensions();
+  // Same hydration guard as MasonryGrid: the static export renders in Node,
+  // where the window width is meaningless, so stay at one column until mounted.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (Platform.OS !== 'web' || !mounted) return 1;
+  const available = Math.min(width, WEB_CONTENT_MAX_WIDTH) - Spacing.screen * 2;
+  const fit = Math.floor((available + Spacing[6]) / (BOARD_TARGET_WIDTH + Spacing[6]));
+  return Math.max(1, Math.min(MAX_BOARD_COLUMNS, fit));
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
+  return rows;
 }
 
 export default function BoardsScreen() {
@@ -25,6 +50,7 @@ export default function BoardsScreen() {
   useEffect(() => { fetchBoards().finally(() => setLoaded(true)); }, []);
 
   const empty = loaded && boards.length === 0;
+  const columns = useBoardColumns();
   // Content starts below the floating glass header, then scrolls under it.
   const headerInset = insets.top + GLASS_HEADER_HEIGHT;
 
@@ -42,7 +68,7 @@ export default function BoardsScreen() {
   return (
     <View style={styles.root}>
       {empty ? (
-        <View style={{ flex: 1, paddingTop: headerInset }}>
+        <View style={[{ flex: 1, paddingTop: headerInset }, webColumn()]}>
           {titleRow}
           <View style={[styles.empty, { paddingBottom: insets.bottom + 100 }]}>
             <View>
@@ -55,10 +81,18 @@ export default function BoardsScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingTop: headerInset }} showsVerticalScrollIndicator={false} scrollsToTop={true}>
+        <ScrollView contentContainerStyle={[{ paddingTop: headerInset }, webColumn()]} showsVerticalScrollIndicator={false} scrollsToTop={true}>
           {titleRow}
           <View style={styles.content}>
-            {boards.map(board => <BoardCard key={board.id} board={board} />)}
+            {columns === 1
+              ? boards.map(board => <BoardCard key={board.id} board={board} />)
+              : chunk(boards, columns).map((row, r) => (
+                  <View key={r} style={styles.gridRow}>
+                    {row.map(board => <BoardCard key={board.id} board={board} style={styles.gridCell} />)}
+                    {/* Keep the last row's cards the same width as the rest */}
+                    {Array.from({ length: columns - row.length }, (_, i) => <View key={`pad${i}`} style={styles.gridCell} />)}
+                  </View>
+                ))}
           </View>
         </ScrollView>
       )}
@@ -85,14 +119,18 @@ const styles = StyleSheet.create({
   titleRow:  { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingHorizontal: Spacing.screen, paddingTop: Spacing[4], paddingBottom: Spacing[5] },
   pageLabel: { ...Typography.displayXl, color: Colors.text },
   newBoardBtn: { marginTop: Spacing[4], width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
-  // One full-width bento per board; capped on wide web viewports.
-  content:   { paddingHorizontal: Spacing.screen, paddingBottom: 100, gap: Spacing[6], maxWidth: 560, alignSelf: 'center', width: '100%' },
+  // One full-width bento per board (a grid on wide web windows, see useBoardColumns).
+  // Native keeps its 560 cap (iPad); web is already in the content column.
+  content:   { paddingHorizontal: Spacing.screen, paddingBottom: 100, gap: Spacing[6], width: '100%', ...(Platform.OS === 'web' ? {} : { maxWidth: 560, alignSelf: 'center' as const }) },
+  gridRow:   { flexDirection: 'row', gap: Spacing[6] },
+  gridCell:  { flex: 1 },
   info:      { paddingTop: Spacing[3] },
   name:      { ...Typography.cardTitle, color: Colors.text },
   // Copy top-left, the one action in the thumb zone.
   empty:     { flex: 1, justifyContent: 'space-between', paddingHorizontal: Spacing.screen, paddingTop: Spacing[6] },
   emptyTitle:{ ...Typography.display, color: Colors.text, marginBottom: Spacing[4] },
   emptyBody: { ...Typography.body, color: Colors.textMuted, maxWidth: 300 },
-  createBtn: { backgroundColor: Colors.accent, borderRadius: Radius.full, paddingVertical: 16, alignItems: 'center' },
+  // On web the button would otherwise stretch the whole content column.
+  createBtn: { backgroundColor: Colors.accent, borderRadius: Radius.full, paddingVertical: 16, alignItems: 'center', ...(Platform.OS === 'web' ? { width: '100%' as const, maxWidth: 360 } : {}) },
   createBtnText: { ...Typography.cardTitle, color: Colors.text },
 });

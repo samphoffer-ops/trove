@@ -13,9 +13,12 @@ import { goBack, openProduct } from '@/lib/navigation';
 import { pickAndUploadImage } from '@/lib/uploadImage';
 import { CameraIcon, ChevronLeftIcon, GearIcon } from '@/components/Icons';
 import { BoardCard } from './(tabs)/boards';
+import { webColumn } from '@/components/WebFrame';
 import { Brand, BoardItem } from '@/types';
 
 const BOARDS_PREVIEW_COUNT = 4;
+// Column the profile reads in on wide web windows; the top bar matches it.
+const PROFILE_MAX_WIDTH = 800;
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -61,7 +64,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, webColumn(PROFILE_MAX_WIDTH)]}>
         {/* Pushed from the header (no longer a tab), so it needs a way back */}
         <Pressable onPress={() => goBack('/(tabs)/feed')} hitSlop={11} accessibilityRole="button" accessibilityLabel="Back">
           <ChevronLeftIcon />
@@ -160,7 +163,7 @@ const styles = StyleSheet.create({
   root:        { flex: 1, backgroundColor: Colors.bg },
   topBar:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: Spacing.screen },
   gearBtn:     { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  content:     { paddingHorizontal: 20, paddingBottom: 100, maxWidth: 800, alignSelf: 'center', width: '100%' },
+  content:     { paddingHorizontal: 20, paddingBottom: 100, maxWidth: PROFILE_MAX_WIDTH, alignSelf: 'center', width: '100%' },
   hero:        { alignItems: 'center', paddingVertical: Spacing[6] },
   avatarWrap:  { width: 72, height: 72, marginBottom: Spacing[3], position: 'relative' },
   avatar:      { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
