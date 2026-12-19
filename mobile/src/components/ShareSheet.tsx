@@ -7,6 +7,8 @@ import { Product, Profile } from '@/types';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useShareStore } from '@/store/useShareStore';
 import { fetchFollowing } from '@/lib/social';
+import { notify } from '@/lib/alerts';
+import { sendErrorAlert } from '@/lib/moderation';
 import { Colors, Radius, Typography, Spacing } from '@/lib/theme';
 import { CheckIcon, CloseIcon } from './Icons';
 
@@ -46,8 +48,14 @@ export function ShareSheet({ product, onClose }: Props) {
   async function handleSend() {
     if (!product || picked.length === 0) return;
     setSending(true);
-    await sendShare(picked, product, message);
+    const error = await sendShare(picked, product, message);
     setSending(false);
+    if (error) {
+      // Stays open with the note intact so it can be edited.
+      const alert = sendErrorAlert(error);
+      notify(alert.title, alert.message);
+      return;
+    }
     setSent(true);
     setTimeout(close, 700);
   }
