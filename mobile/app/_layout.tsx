@@ -12,6 +12,10 @@ import { LaunchScreen } from '@/components/LaunchScreen';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useCurrencyStore } from '@/store/useCurrencyStore';
 import { useProductsStore } from '@/store/useProductsStore';
+import { initCrashReporting, withCrashReporting } from '@/lib/crash';
+
+// Off unless EXPO_PUBLIC_SENTRY_DSN is set (see src/lib/crash.ts).
+initCrashReporting();
 
 // Keep the native splash up until fonts and the initial session are ready, so
 // nothing paints in fallback fonts. LaunchScreen takes over from it.
@@ -38,7 +42,9 @@ function injectWebFont() {
   document.head.appendChild(style);
 }
 
-export default function RootLayout() {
+export default withCrashReporting(RootLayout);
+
+function RootLayout() {
   const { setSession, fetchProfile } = useAuthStore();
   const [fontsLoaded] = useFonts({ YoungSerif_400Regular });
   const authReady = useAuthStore(s => !s.loading && !(s.session && s.profileLoading));

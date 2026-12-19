@@ -53,7 +53,8 @@
       ],
       "expo-image",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "@sentry/react-native/expo"
     ],
     "experiments": {
       "typedRoutes": true,
