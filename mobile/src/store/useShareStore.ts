@@ -7,7 +7,8 @@ interface ShareState {
   unreadCount:  number;
   fetchInbox:   () => Promise<void>;
   sendShare:    (recipientIds: string[], product: Product, message?: string) => Promise<void>;
-  sendMessage:  (recipientId: string, body: string) => Promise<void>;
+  /** Returns an error message, or null. Fails across a block (migration 048). */
+  sendMessage:  (recipientId: string, body: string) => Promise<string | null>;
   markRead:     (shareId: string) => Promise<void>;
 }
 
@@ -31,27 +32,31 @@ export const useShareStore = create<ShareState>((set, get) => ({
     const { data: { user } } = await supabase.auth.getUser();
     if (!user || recipientIds.length === 0) return;
     const msg = message?.trim() || null;
-    await supabase.from('shares').insert(
-      recipientIds.map(recipientId => ({
+    // One insert per recipient: RLS rejects a row sent across a block
+    // (migration 048), and in a single multi-row insert that one row would
+    // fail the whole share.
+    await Promise.all(recipientIds.map(recipientId =>
+      supabase.from('shares').insert({
         sender_id:    user.id,
         recipient_id: recipientId,
         product_id:   product.id,
         product_data: product,
         message:      msg,
-      })),
-    );
+      }),
+    ));
   },
 
   async sendMessage(recipientId, body) {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user || !body.trim()) return;
-    await supabase.from('shares').insert({
+    if (!user || !body.trim()) return 'Not signed in';
+    const { error } = await supabase.from('shares').insert({
       sender_id:    user.id,
       recipient_id: recipientId,
       product_id:   null,
       product_data: null,
       message:      body.trim(),
     });
+    return error?.message ?? null;
   },
 
   async markRead(shareId) {

@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/store/useAuthStore';
 import { fetchFollowedBrands } from '@/lib/social';
-import { ChevronLeftIcon } from '@/components/Icons';
+import { ChevronLeftIcon, DotsIcon } from '@/components/Icons';
+import { useSafetyActions } from '@/components/useSafetyActions';
 import { Colors, Radius, Typography, Spacing } from '@/lib/theme';
 import { Profile, Board, Brand } from '@/types';
 import { WebFrame } from '@/components/WebFrame';
@@ -21,6 +22,12 @@ export default function UserProfile() {
   const [followedBrands, setFollowedBrands] = useState<Brand[]>([]);
   const [isFollowing,  setIsFollowing]  = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
+  const isOwnProfile = user?.id === id;
+  // Report and block (#96). Blocking also drops follows both ways.
+  const safety = useSafetyActions(
+    profile && !isOwnProfile ? { id: profile.id, name: profile.display_name ?? profile.username } : null,
+    { onBlocked: () => { if (isFollowing) setFollowerCount(n => Math.max(0, n - 1)); setIsFollowing(false); } },
+  );
 
   useEffect(() => {
     if (!id) return;
@@ -51,7 +58,6 @@ export default function UserProfile() {
   }
 
   if (!profile) return null;
-  const isOwnProfile = user?.id === id;
 
   return (
     <WebFrame maxWidth={480}>
@@ -59,7 +65,11 @@ export default function UserProfile() {
       <View style={styles.topBar}>
         <Pressable onPress={() => goBack('/(tabs)/feed')} hitSlop={8}><ChevronLeftIcon /></Pressable>
         <Text style={styles.topBarTitle}>@{profile.username}</Text>
-        <View style={{ width: 24 }} />
+        {isOwnProfile ? <View style={{ width: 22 }} /> : (
+          <Pressable onPress={() => safety.openUserMenu()} hitSlop={11} accessibilityRole="button" accessibilityLabel="More options">
+            <DotsIcon color={Colors.text} size={22} />
+          </Pressable>
+        )}
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -76,7 +86,13 @@ export default function UserProfile() {
           <Text style={styles.followerText}>{followerCount} follower{followerCount !== 1 ? 's' : ''}</Text>
         </View>
 
-        {!isOwnProfile && (
+        {!isOwnProfile && safety.blocked && (
+          <Pressable style={styles.followBtn} onPress={safety.confirmUnblock} accessibilityRole="button">
+            <Text style={styles.followBtnText}>Unblock</Text>
+          </Pressable>
+        )}
+
+        {!isOwnProfile && !safety.blocked && (
           <Pressable style={[styles.followBtn, isFollowing && styles.followBtnActive]} onPress={toggleFollow}>
             <Text style={[styles.followBtnText, isFollowing && styles.followBtnTextActive]}>
               {isFollowing ? 'Following' : 'Follow'}
@@ -119,6 +135,7 @@ export default function UserProfile() {
           })}
         </View>
       </ScrollView>
+      {safety.sheet}
     </View>
     </WebFrame>
   );

@@ -42,3 +42,8 @@ export function onboardingComplete() {
 export function quickActionsOpen() {
   fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
 }
+
+/** A report was sent. Not a table row: closest entry is the Success notification. */
+export function reportSent() {
+  fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
+}

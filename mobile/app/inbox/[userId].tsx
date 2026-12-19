@@ -3,13 +3,15 @@ import {
   View, Text, ScrollView, Pressable, StyleSheet, Animated,
   ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, useWindowDimensions, type ScrollViewInstance,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useShareStore } from '@/store/useShareStore';
 import { useBoardStore } from '@/store/useBoardStore';
 import { supabase } from '@/lib/supabase';
-import { ChevronLeftIcon } from '@/components/Icons';
+import { ChevronLeftIcon, DotsIcon } from '@/components/Icons';
+import { useSafetyActions } from '@/components/useSafetyActions';
+import { notify } from '@/lib/alerts';
 import { ProductCard } from '@/components/ProductCard';
 import { Colors, Radius, Typography, Spacing, DisplayScaling } from '@/lib/theme';
 import { Share, Product } from '@/types';
@@ -30,7 +32,7 @@ export default function Conversation() {
   const { userId, name: paramName } = useLocalSearchParams<{ userId: string; name: string }>();
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
-  const { markRead, sendMessage } = useShareStore();
+  const { markRead, sendMessage, fetchInbox } = useShareStore();
   const { isProductSaved } = useBoardStore();
   const [shares, setShares] = useState<Share[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,10 @@ export default function Conversation() {
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // Report and block (#96). Blocking hides the thread, so leave it.
+  const safety = useSafetyActions(userId ? { id: userId, name: otherName } : null, {
+    onBlocked: () => { fetchInbox(); goBack('/inbox'); },
+  });
   const { width } = useWindowDimensions();
   // Shared products render at the feed's card width (spec §7 Feed).
   const cardWidth = (Math.min(width, MAX_WIDTH) - Spacing.screen * 2 - Spacing.gutter) / 2;
@@ -78,7 +84,13 @@ export default function Conversation() {
   async function handleSend() {
     if (!reply.trim() || !userId || sending) return;
     setSending(true);
-    await sendMessage(userId, reply.trim());
+    const error = await sendMessage(userId, reply.trim());
+    if (error) {
+      // Keeps the draft. Most likely a block (migration 048) or no connection.
+      notify('Message not sent', 'You can\'t message this account right now.');
+      setSending(false);
+      return;
+    }
     setReply('');
     await load();
     setSending(false);
@@ -100,7 +112,14 @@ export default function Conversation() {
         <Animated.Text style={[styles.topBarTitle, { opacity: barTitleOpacity }]} numberOfLines={1} importantForAccessibility="no">
           {otherName}
         </Animated.Text>
-        <View style={styles.topBarSpacer} />
+        <Pressable
+          onPress={() => safety.openUserMenu([{ label: 'View profile', onPress: () => router.push(`/user/${userId}`) }])}
+          hitSlop={11}
+          accessibilityRole="button"
+          accessibilityLabel={`More options for ${otherName}`}
+        >
+          <DotsIcon color={Colors.text} size={22} />
+        </Pressable>
       </View>
 
       {loading ? (
@@ -136,7 +155,16 @@ export default function Conversation() {
               const p = share.product_data;
 
               return (
-                <View key={share.id} style={[styles.bubble, isFromMe && styles.bubbleMe]}>
+                // Long-press a message they sent to report it (#96); VoiceOver
+                // gets the same as a custom action.
+                <Pressable
+                  key={share.id}
+                  style={[styles.bubble, isFromMe && styles.bubbleMe]}
+                  onLongPress={isFromMe ? undefined : () => safety.openMessageMenu({ shareId: share.id })}
+                  delayLongPress={350}
+                  accessibilityActions={isFromMe ? undefined : [{ name: 'report', label: 'Report message' }]}
+                  onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'report') safety.openMessageMenu({ shareId: share.id }); }}
+                >
                   <Text style={styles.bubbleMeta}>
                     {isFromMe ? 'You' : otherName} · {timeAgo(share.created_at)}
                   </Text>
@@ -156,14 +184,24 @@ export default function Conversation() {
                       <Text style={styles.messageText}>{share.message}</Text>
                     </View>
                   ) : null}
-                </View>
+                </Pressable>
               );
             })
           )}
         </Animated.ScrollView>
       )}
 
-      {/* Reply bar: the send button is the screen's one primary action */}
+      {safety.blocked ? (
+        // Reached only by an open screen at the moment of blocking or a
+        // stale link: blocked threads are hidden from the inbox.
+        <View style={[styles.replyBar, styles.blockedBar, { paddingBottom: insets.bottom + Spacing[3] }]}>
+          <Text style={styles.blockedText}>You blocked {otherName}.</Text>
+          <Pressable onPress={safety.confirmUnblock} hitSlop={11} accessibilityRole="button">
+            <Text style={styles.unblockText}>Unblock</Text>
+          </Pressable>
+        </View>
+      ) : (
+      /* Reply bar: the send button is the screen's one primary action */
       <View style={[styles.replyBar, { paddingBottom: insets.bottom + Spacing[3] }]}>
         <TextInput
           style={styles.replyInput}
@@ -189,6 +227,8 @@ export default function Conversation() {
             : <Text style={styles.sendBtnText}>↑</Text>}
         </Pressable>
       </View>
+      )}
+      {safety.sheet}
     </View>
     </KeyboardAvoidingView>
     </WebFrame>
@@ -204,7 +244,6 @@ const styles = StyleSheet.create({
     height: 44, paddingHorizontal: Spacing.screen,
   },
   topBarTitle:  { ...Typography.cardTitle, color: Colors.text, flex: 1, textAlign: 'center' },
-  topBarSpacer: { width: 22 },
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   content: { paddingHorizontal: Spacing.screen, paddingBottom: Spacing[5], gap: Spacing[5] },
@@ -243,6 +282,10 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: { opacity: 0.3 },
   sendBtnText: { ...Typography.headlineSans, color: Colors.ink },
+
+  blockedBar:  { alignItems: 'center', justifyContent: 'space-between' },
+  blockedText: { ...Typography.body, color: Colors.textMuted, flex: 1 },
+  unblockText: { ...Typography.cardTitle, color: Colors.text },
 
   emptyBody: { ...Typography.body, color: Colors.textMuted, maxWidth: 300 },
 });

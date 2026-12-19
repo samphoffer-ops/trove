@@ -267,6 +267,9 @@ export default function Settings() {
           <Text style={styles.linkText}>Country</Text>
           <Text style={styles.valueText}>{country.name} · {country.currency}</Text>
         </Pressable>
+        <Pressable style={styles.linkRow} onPress={() => router.push('/blocked-accounts')}>
+          <Text style={styles.linkText}>Blocked accounts</Text>
+        </Pressable>
 
         <View style={styles.divider} />
 
