@@ -12,10 +12,17 @@
 --
 -- Cause: `tablesample bernoulli (6)` picks rows one by one but still
 -- reads every page of the products heap. 030 measured it at 53ms when
--- the catalog was 46k products. At ~121k active products, with the heap
--- rewritten daily by the refresh and the duplicate cleanup, a full read
--- no longer fits in 3s. This is the same thing 037/038 fixed for
--- rank_products_for_user's own sample.
+-- the catalog was 46k products. Measured in production on 2026-12-19
+-- (EXPLAIN ANALYZE, as anon): the sample alone read all 27,086 heap pages
+-- (212MB; 19,388 from disk) and took 2.37s, before fetching the 600 full
+-- rows. The heap holds 194k rows, of which 123k are active and 71k are
+-- removed (the duplicate cleanup marks rows removed; it doesn't delete
+-- them), and every one of them is read. Vacuum is current (92% all-visible,
+-- 1.3k dead rows), so this isn't bloat. The heap no longer stays in cache,
+-- and a full read of it doesn't fit in anon's 3s. This is the same thing
+-- 037/038 fixed for rank_products_for_user's own sample.
+-- rank_products_for_user itself is fine: 1.1-1.5s for the users with the
+-- most signal, and no 57014s from it in the last 24h of Postgres logs.
 --
 -- Fix: draw the candidates from sample_active_products (038), the same
 -- fixed-size sample ranking uses. It reads a run of consecutive entries
@@ -26,9 +33,14 @@
 -- brand, random order, p_limit rows, full rows fetched for those only.
 --
 -- 6,000 candidates is close to what bernoulli(6) gives today (~7,300 of
--- ~121k active). The size matters for brand balance: a brand reaches
+-- ~123k active). The size matters for brand balance: a brand reaches
 -- the 8-per-brand cap once its expected share of the sample is 8, so
 -- with 6,000 that's any brand over ~160 active products, as now.
+--
+-- Measured in production with this body, before applying: 0.67-1.15s
+-- cold, 3.4k buffers instead of 27k. Most of that is the 600 full-row
+-- reads, which bernoulli did too. Brand spread is unchanged: 204-210
+-- brands per 600 rows, against 204-207 for the bernoulli version.
 --
 -- SECURITY DEFINER because sample_active_products isn't executable by
 -- anon (038), and under RLS Postgres won't use its hashtext() index
