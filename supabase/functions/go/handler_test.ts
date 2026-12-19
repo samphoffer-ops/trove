@@ -126,3 +126,34 @@ Deno.test('affiliate wrapping applied server-side when configured', async () => 
   assertEquals(location.searchParams.get('xcust'), 'shop123');
   assertEquals(logged[0].url, location.toString());
 });
+
+Deno.test('archived product: 410 sold-out page, no redirect, nothing logged', async () => {
+  const { go, logged } = setup({ isArchived: async (id) => id === 'archived-1' });
+  const res = await go(`p=archived-1&u=${USER}`);
+  assertEquals(res.status, 410);
+  assertEquals(res.headers.get('Location'), null);
+  assertEquals(res.headers.get('Content-Type'), 'text/html; charset=utf-8');
+  const body = await res.text();
+  assertEquals(body.includes('Sold out'), true);
+  assertEquals(body.includes('archived-1'), false); // nothing from the request is echoed
+  assertEquals(logged.length, 0);
+});
+
+Deno.test('unknown product with archive lookup: 404 page', async () => {
+  const { go } = setup({ isArchived: async () => false });
+  const res = await go('p=nope');
+  assertEquals(res.status, 404);
+  assertEquals((await res.text()).includes('Not found'), true);
+});
+
+Deno.test('archive lookup failure: still a 404, not a 5xx', async () => {
+  const { go } = setup({ isArchived: () => Promise.reject(new Error('db down')) });
+  assertEquals((await go('p=nope')).status, 404);
+});
+
+Deno.test('archived product, HEAD: 410 with no body', async () => {
+  const { go } = setup({ isArchived: async () => true });
+  const res = await go('p=archived-1', 'HEAD');
+  assertEquals(res.status, 410);
+  assertEquals(await res.text(), '');
+});

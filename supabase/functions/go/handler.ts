@@ -21,6 +21,10 @@ export type ClickOut = { userId: string; productId: string; url: string; via?: '
 export type Deps = {
   // Returns the product only if it exists and is active, else null.
   findActiveProduct: (id: string) => Promise<ActiveProduct | null>;
+  // True if the id was retired to products_archive (#178): the brand sold
+  // out of it or took it down. Optional so a lookup failure here never
+  // blocks the plain not-found answer.
+  isArchived?: (id: string) => Promise<boolean>;
   logClickOut: (click: ClickOut) => Promise<void>;
   // Keeps logging alive after the response is sent (EdgeRuntime.waitUntil).
   defer: (work: Promise<unknown>) => void;
@@ -56,6 +60,25 @@ function text(status: number, body: string): Response {
   });
 }
 
+// A product that's gone gets a small page instead of a bare error, since
+// the person tapping is usually on a phone, from a link shared before the
+// product sold out. Static text only: nothing from the request is echoed.
+// Colors are Trove's bg and ink (mobile/src/lib/theme.ts).
+function gonePage(status: 404 | 410, method: string): Response {
+  const [title, body] = status === 410
+    ? ['Sold out', 'This piece has sold out at the brand, so there\u2019s nothing to shop here any more.']
+    : ['Not found', 'We couldn\u2019t find this piece. It may have been taken down by the brand.'];
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Trove</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FFF8F0;color:#0D1035;font:17px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:320px;padding:28px;text-align:center}h1{font:400 28px/1.15 Georgia,serif;margin:0 0 12px}p{margin:0;color:#6B6D84}</style>
+</head><body><main><h1>${title}</h1><p>${body}</p></main></body></html>`;
+  return new Response(method === 'HEAD' ? null : html, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
 export function createHandler(deps: Deps) {
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return text(405, 'Method not allowed');
@@ -73,7 +96,14 @@ export function createHandler(deps: Deps) {
     }
     // A stored URL that isn't http(s) is treated like a missing product
     // rather than handed to the browser.
-    if (!product || !isHttpUrl(product.url)) return text(404, 'Product not found');
+    if (!product || !isHttpUrl(product.url)) {
+      let archived = false;
+      if (!product && deps.isArchived) {
+        try { archived = await deps.isArchived(productId); }
+        catch (e) { console.error('[go] archive lookup failed:', e); }
+      }
+      return gonePage(archived ? 410 : 404, req.method);
+    }
 
     const destination = affiliateUrl(product, deps.skimlinksPublisherId);
 

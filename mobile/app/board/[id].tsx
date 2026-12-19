@@ -26,16 +26,21 @@ export default function BoardDetail() {
   const formatPrice = usePriceFormatter();
   const { currency } = useCountry();
   const rates = useCurrencyStore(s => s.rates);
-  const { fetchBoardById, getBoardItems, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased } = useBoardStore();
+  const { fetchBoardById, getBoardItems, getSoldOutIds, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased } = useBoardStore();
   const [board,      setBoard]      = useState<Board | null>(null);
   const [items,      setItems]      = useState<BoardItem[]>([]);
+  const [soldOut,    setSoldOut]    = useState<Set<string>>(() => new Set());
   const [menuItem,   setMenuItem]   = useState<BoardItem | null>(null);
+  const [soldOutItem, setSoldOutItem] = useState<BoardItem | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
 
   const load = useCallback(() => {
     if (!id) return;
     fetchBoardById(id).then(setBoard);
-    getBoardItems(id).then(setItems);
+    getBoardItems(id).then(next => {
+      setItems(next);
+      getSoldOutIds(next.map(i => i.product_id)).then(setSoldOut);
+    });
   }, [id]);
 
   useEffect(load, [load]);
@@ -46,7 +51,8 @@ export default function BoardDetail() {
   // Summed in the shopper's currency — each item's real price there when the
   // store publishes one, else converted from USD. No rate loaded yet → USD.
   const totalCurrency = currency === 'USD' || rates[currency] ? currency : 'USD';
-  const total = items.reduce((n, i) =>
+  // Sold-out pieces can't be bought, so they don't count toward the total.
+  const total = items.filter(i => !soldOut.has(i.product_id)).reduce((n, i) =>
     n + (i.product_data.prices?.[totalCurrency] ?? i.product_data.price * (rates[totalCurrency] ?? 1)), 0);
   const collaborators = board.board_collaborators ?? [];
   // Must match the editor-role boundary the backend actually enforces
@@ -76,11 +82,41 @@ export default function BoardDetail() {
             else await markPurchased(id!, item.product_id);
             load();
           }
-          if (btn === 1) { await removeFromBoard(id!, item.product_id); setItems(prev => prev.filter(i => i.id !== item.id)); }
+          if (btn === 1) await remove(item);
         },
       );
     } else {
       setMenuItem(item);
+    }
+  }
+
+  async function remove(item: BoardItem) {
+    await removeFromBoard(id!, item.product_id);
+    setItems(prev => prev.filter(i => i.id !== item.id));
+  }
+
+  // A sold-out piece (#178) has nothing to shop, so a tap offers the one
+  // thing left to do with it, removing it, alongside a look at the photos.
+  // Viewers can't remove, so for them a tap just opens the details.
+  function openSoldOut(item: BoardItem) {
+    if (!canEdit) return openProduct(item.product_id);
+    haptics.quickActionsOpen();
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: 'Sold out',
+          message: `${item.product_data.brand} no longer sells this piece.`,
+          options: ['Remove from board', 'View details', 'Cancel'],
+          destructiveButtonIndex: 0,
+          cancelButtonIndex: 2,
+        },
+        btn => {
+          if (btn === 0) remove(item);
+          if (btn === 1) openProduct(item.product_id);
+        },
+      );
+    } else {
+      setSoldOutItem(item);
     }
   }
 
@@ -118,7 +154,13 @@ export default function BoardDetail() {
             itemHeight={item => item.product_data.ratio || 1.25}
             horizontalPadding={0}
             renderItem={item => (
-              <BoardTile item={item} canEdit={canEdit} onMenu={() => openItemMenu(item)} />
+              <BoardTile
+                item={item}
+                soldOut={soldOut.has(item.product_id)}
+                canEdit={canEdit}
+                onPress={() => soldOut.has(item.product_id) ? openSoldOut(item) : openProduct(item.product_id)}
+                onMenu={() => openItemMenu(item)}
+              />
             )}
           />
         )}
@@ -132,10 +174,15 @@ export default function BoardDetail() {
             else await markPurchased(id!, menuItem!.product_id);
             load();
           } },
-          { label: 'Remove from board', destructive: true, onPress: async () => {
-            await removeFromBoard(id!, menuItem!.product_id);
-            setItems(prev => prev.filter(i => i.id !== menuItem!.id));
-          } },
+          { label: 'Remove from board', destructive: true, onPress: () => remove(menuItem!) },
+        ]}
+      />
+      <ActionSheet
+        visible={!!soldOutItem}
+        onCancel={() => setSoldOutItem(null)}
+        options={[
+          { label: 'Remove from board', destructive: true, onPress: () => remove(soldOutItem!) },
+          { label: 'View details', onPress: () => openProduct(soldOutItem!.product_id) },
         ]}
       />
     </View>
@@ -145,20 +192,24 @@ export default function BoardDetail() {
 
 // Starts from the stored ratio so the grid lays out before the image arrives,
 // then switches to the image's own dimensions, same as the feed's ProductCard.
-function BoardTile({ item, canEdit, onMenu }: { item: BoardItem; canEdit: boolean; onMenu: () => void }) {
+// A sold-out piece (#178) stays on the board with its photo washed back and
+// a quiet "Sold out" label, so it reads as kept but no longer shoppable.
+function BoardTile({ item, soldOut, canEdit, onPress, onMenu }: {
+  item: BoardItem; soldOut: boolean; canEdit: boolean; onPress: () => void; onMenu: () => void;
+}) {
   const [aspectRatio, setAspectRatio] = useState(1 / (item.product_data.ratio || 1.25));
   return (
     <Pressable
       style={[styles.tile, { aspectRatio }]}
-      onPress={() => openProduct(item.product_id)}
+      onPress={onPress}
       onLongPress={canEdit ? onMenu : undefined}
-      accessibilityLabel={`${item.product_data.brand} ${item.product_data.name}`}
+      accessibilityLabel={`${item.product_data.brand} ${item.product_data.name}${soldOut ? ', sold out' : ''}`}
     >
       <Image
         source={{ uri: item.product_data.image }}
         placeholder={productPlaceholder(item.product_data.blurhash, item.product_data.ratio)}
         placeholderContentFit="cover"
-        style={styles.img}
+        style={[styles.img, soldOut && styles.imgSoldOut]}
         contentFit="contain"
         transition={Animation.micro}
         recyclingKey={item.id}
@@ -166,9 +217,18 @@ function BoardTile({ item, canEdit, onMenu }: { item: BoardItem; canEdit: boolea
           if (source.width && source.height) setAspectRatio(source.width / source.height);
         }}
       />
-      {item.purchased_at && (
-        <View style={styles.purchasedBadge}>
-          <CheckIcon color={Colors.text} size={11} />
+      {(item.purchased_at || soldOut) && (
+        <View style={styles.tileFooter} pointerEvents="none">
+          {item.purchased_at && (
+            <View style={styles.purchasedBadge}>
+              <CheckIcon color={Colors.text} size={11} />
+            </View>
+          )}
+          {soldOut && (
+            <View style={styles.soldOutTag}>
+              <Text style={styles.soldOutText}>Sold out</Text>
+            </View>
+          )}
         </View>
       )}
       {canEdit && (
@@ -190,7 +250,11 @@ const styles = StyleSheet.create({
   tile:       { width: '100%', marginBottom: Spacing.gutter, borderRadius: Radius.card, overflow: 'hidden', backgroundColor: Colors.stoneSoft },
   img:        { width: '100%', height: '100%' },
   menuBtn:    { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
-  purchasedBadge: { position: 'absolute', bottom: 8, left: 8, width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.accentLime, alignItems: 'center', justifyContent: 'center' },
+  imgSoldOut: { opacity: 0.45 },
+  tileFooter: { position: 'absolute', bottom: Spacing[3], left: Spacing[3], flexDirection: 'row', alignItems: 'center', gap: Spacing[2] },
+  purchasedBadge: { width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.accentLime, alignItems: 'center', justifyContent: 'center' },
+  soldOutTag:  { height: 22, paddingHorizontal: Spacing[3], borderRadius: Radius.pill, backgroundColor: Colors.surface, justifyContent: 'center' },
+  soldOutText: { ...Typography.label, color: Colors.text },
   empty:      { paddingTop: Spacing[6] },
   emptyBody:  { ...Typography.body, color: Colors.textMuted, maxWidth: 300 },
 });

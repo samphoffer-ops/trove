@@ -697,20 +697,10 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
   const superseded = [...existing.values()]
     .filter(e => e.status === 'active' && idByUrl.has(e.url) && idByUrl.get(e.url) !== e.id)
     .map(e => e.id);
-  for (let i = 0; i < superseded.length; i += 200) {
-    const { count } = await admin.from('products')
-      .update({ status: 'removed', removed_at: now }, { count: 'exact' })
-      .in('id', superseded.slice(i, i + 200));
-    removed += count ?? 0;
-  }
+  removed += await retireProducts(admin, superseded, now);
   if (scrape.complete) {
     const gone = [...existing.values()].filter(e => e.status === 'active' && !rows.has(e.id)).map(e => e.id);
-    for (let i = 0; i < gone.length; i += 200) {
-      const { count } = await admin.from('products')
-        .update({ status: 'removed', removed_at: now }, { count: 'exact' })
-        .in('id', gone.slice(i, i + 200));
-      removed += count ?? 0;
-    }
+    removed += await retireProducts(admin, gone, now);
   }
 
   const incomplete = scrape.platform === 'shopify' && !scrape.complete;
@@ -729,6 +719,27 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
   });
 
   return { count: all.length, written: changed.length, removed, currency: scrape.currency, usd_pricing: scrape.hasUsdPricing };
+}
+
+// Retired products move to products_archive (migration 046, #178) rather
+// than staying in products as status 'removed', so live queries and
+// indexes stop carrying them. Boards keep their own snapshot and show the
+// item as sold out. If a store restocks one, the next refresh re-inserts
+// it and 046's trigger restores it from the archive. Falls back to the
+// old status update if archive_products isn't there yet (046 not run).
+async function retireProducts(admin: AdminClient, ids: string[], now: string): Promise<number> {
+  let retired = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const batch = ids.slice(i, i + 200);
+    const { data, error } = await admin.rpc('archive_products', { p_ids: batch });
+    if (!error) { retired += (data as number) ?? 0; continue; }
+    console.error('[refresh] archive_products failed, marking removed instead:', error.message);
+    const { count } = await admin.from('products')
+      .update({ status: 'removed', removed_at: now }, { count: 'exact' })
+      .in('id', batch);
+    retired += count ?? 0;
+  }
+  return retired;
 }
 
 // A brand's current rows, without the embedding. Paged: PostgREST caps a

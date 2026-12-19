@@ -65,6 +65,10 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
   const { width: windowWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [fallbackProduct, setFallbackProduct] = useState<Product | null>(null);
+  // Not in the live catalog (#178): soldOut when a board still holds a
+  // snapshot of it, missing when there's nothing to show at all.
+  const [soldOut, setSoldOut] = useState(false);
+  const [missing, setMissing] = useState(false);
 
   // Transition state. `progress` runs 0 (card / invisible) → 1 (detail).
   // The modal and web route render at 1 with no transition.
@@ -92,21 +96,34 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
 
   // If the store is loaded but doesn't have this product (e.g. opened from an
   // inbox share that isn't in the user's feed slice), fetch it directly by ID.
+  // products only returns active rows, so no row means the brand sold out
+  // or took it down and the refresh archived it (#178). A product saved to
+  // a board is then shown from the board's snapshot, marked sold out.
   useEffect(() => {
     if (!loaded || storeProduct) return;
-    supabase.from('products').select('*').eq('id', productId).single()
-      .then(({ data }) => { if (data) setFallbackProduct(data as Product); });
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase.from('products').select('*').eq('id', productId).maybeSingle();
+      if (cancelled || error) return;
+      if (data) { setFallbackProduct(data as Product); return; }
+      const { data: saved } = await supabase.from('board_items').select('product_data')
+        .eq('product_id', productId).limit(1).maybeSingle();
+      if (cancelled) return;
+      if (saved?.product_data) { setFallbackProduct(saved.product_data as Product); setSoldOut(true); }
+      else setMissing(true);
+    })();
+    return () => { cancelled = true; };
   }, [loaded, storeProduct, productId]);
 
   const product = storeProduct ?? fallbackProduct;
 
   useEffect(() => {
-    if (!user || !product) return;
+    if (!user || !product || soldOut) return;
     supabase.from('product_views').upsert(
       { user_id: user.id, product_id: product.id },
       { onConflict: 'user_id,product_id', ignoreDuplicates: true },
     );
-  }, [user, product?.id]);
+  }, [user, product?.id, soldOut]);
 
   // Run the entrance once the hero's target position is known.
   useEffect(() => {
@@ -209,6 +226,17 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
     router.push(`/brand/${brandId}`);
   }
 
+  if (missing) {
+    return (
+      <View style={[styles.root, styles.solid, styles.missing, { paddingTop: topInset }]}>
+        <Text style={styles.missingTitle}>No longer available</Text>
+        <Text style={styles.missingBody}>The brand has taken this piece down.</Text>
+        <Pressable onPress={onDismissed ?? dismiss} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.missingBack}>Go back</Text>
+        </Pressable>
+      </View>
+    );
+  }
   if (!loaded || (loaded && !storeProduct && !fallbackProduct)) {
     return (
       <View style={[styles.root, styles.solid, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -264,9 +292,16 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
 
           {/* The one primary action, bottom-anchored in the thumb zone */}
           <Animated.View style={[styles.actions, { paddingBottom: bottomInset + Spacing[4] }, chromeStyle]}>
-            <Pressable style={styles.shopBtn} onPress={() => openExternal(getClickOutUrl(product.id))} accessibilityRole="link">
-              <Text style={styles.shopBtnText} numberOfLines={1}>Shop at {product.brand}</Text>
-            </Pressable>
+            {soldOut ? (
+              // Nothing to shop: no click-out to a dead page.
+              <View style={[styles.shopBtn, styles.soldOutBar]} accessibilityRole="text">
+                <Text style={[styles.shopBtnText, styles.soldOutText]} numberOfLines={1}>Sold out at {product.brand}</Text>
+              </View>
+            ) : (
+              <Pressable style={styles.shopBtn} onPress={() => openExternal(getClickOutUrl(product.id))} accessibilityRole="link">
+                <Text style={styles.shopBtnText} numberOfLines={1}>Shop at {product.brand}</Text>
+              </Pressable>
+            )}
           </Animated.View>
         </Animated.View>
 
@@ -277,14 +312,15 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
             <GlassButton label="Back" onPress={dismiss}>
               <ChevronLeftIcon size={20} />
             </GlassButton>
-            <View style={styles.headerActions}>
+            {/* A sold-out piece has no live link to share or new board to go on */}
+            {!soldOut && <View style={styles.headerActions}>
               <GlassButton label="Share" onPress={() => shareProduct(product)}>
                 <ShareIcon size={18} />
               </GlassButton>
               <GlassButton label={saved ? 'Saved to a board' : 'Save to board'} onPress={() => { haptics.saveToBoard(); openSaveSheet(product); }}>
                 <BookmarkIcon color={saved ? Colors.accent : Colors.text} filled={saved} size={18} />
               </GlassButton>
-            </View>
+            </View>}
           </View>
         )}
       </View>
@@ -366,4 +402,11 @@ const styles = StyleSheet.create({
     alignItems:        'center',
   },
   shopBtnText: { ...Typography.cardTitle, color: Colors.text },
+  soldOutBar:  { backgroundColor: Colors.stoneSoft },
+  soldOutText: { color: Colors.textMuted },
+
+  missing:      { alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing[6], gap: Spacing[3] },
+  missingTitle: { ...Typography.headline, color: Colors.text, textAlign: 'center' },
+  missingBody:  { ...Typography.body, color: Colors.textMuted, textAlign: 'center', marginBottom: Spacing[4] },
+  missingBack:  { ...Typography.cardTitle, color: Colors.text },
 });
