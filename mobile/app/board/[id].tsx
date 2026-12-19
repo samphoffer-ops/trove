@@ -138,7 +138,11 @@ export default function BoardDetail() {
         </View>
 
         <Text {...DisplayScaling} style={styles.name}>{board.name}</Text>
-        <Text style={styles.meta}>{formatMoney(total, totalCurrency)} total</Text>
+        <Text style={styles.meta}>
+          {items.length > 0 && items.every(i => soldOut.has(i.product_id))
+            ? 'All sold out'
+            : `${formatMoney(total, totalCurrency)} total`}
+        </Text>
 
         {items.length === 0 ? (
           <View style={styles.empty}>
