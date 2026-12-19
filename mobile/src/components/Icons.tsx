@@ -1,6 +1,7 @@
+import type { ColorValue } from 'react-native';
 import Svg, { Path, Rect, Circle, Line } from 'react-native-svg';
 
-export function GridIcon({ color, size = 24 }: { color: string; size?: number }) {
+export function GridIcon({ color, size = 24 }: { color: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -11,7 +12,7 @@ export function GridIcon({ color, size = 24 }: { color: string; size?: number })
   );
 }
 
-export function BoardsIcon({ color, size = 24 }: { color: string; size?: number }) {
+export function BoardsIcon({ color, size = 24 }: { color: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Rect x="3" y="3" width="18" height="18" rx="2" />
@@ -21,7 +22,7 @@ export function BoardsIcon({ color, size = 24 }: { color: string; size?: number 
   );
 }
 
-export function SearchIcon({ color, size = 24 }: { color: string; size?: number }) {
+export function SearchIcon({ color, size = 24 }: { color: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Circle cx="11" cy="11" r="7" />
@@ -30,7 +31,7 @@ export function SearchIcon({ color, size = 24 }: { color: string; size?: number 
   );
 }
 
-export function ProfileIcon({ color, size = 24 }: { color: string; size?: number }) {
+export function ProfileIcon({ color, size = 24 }: { color: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Circle cx="12" cy="8" r="4" />
@@ -39,7 +40,7 @@ export function ProfileIcon({ color, size = 24 }: { color: string; size?: number
   );
 }
 
-export function BookmarkIcon({ color = '#0B0C1D', filled = false, size = 18 }: { color?: string; filled?: boolean; size?: number }) {
+export function BookmarkIcon({ color = '#0B0C1D', filled = false, size = 18 }: { color?: ColorValue; filled?: boolean; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? color : 'none'} stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
@@ -47,7 +48,7 @@ export function BookmarkIcon({ color = '#0B0C1D', filled = false, size = 18 }: {
   );
 }
 
-export function ChevronLeftIcon({ color = '#0B0C1D', size = 22 }: { color?: string; size?: number }) {
+export function ChevronLeftIcon({ color = '#0B0C1D', size = 22 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M15 18l-6-6 6-6" />
@@ -55,7 +56,7 @@ export function ChevronLeftIcon({ color = '#0B0C1D', size = 22 }: { color?: stri
   );
 }
 
-export function DotsIcon({ color = '#0B0C1D', size = 18 }: { color?: string; size?: number }) {
+export function DotsIcon({ color = '#0B0C1D', size = 18 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
       <Circle cx="5" cy="12" r="2" />
@@ -65,7 +66,7 @@ export function DotsIcon({ color = '#0B0C1D', size = 18 }: { color?: string; siz
   );
 }
 
-export function CloseIcon({ color = '#7A7B8A', size = 14 }: { color?: string; size?: number }) {
+export function CloseIcon({ color = '#7A7B8A', size = 14 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round">
       <Line x1="18" y1="6" x2="6" y2="18" />
@@ -74,7 +75,7 @@ export function CloseIcon({ color = '#7A7B8A', size = 14 }: { color?: string; si
   );
 }
 
-export function CheckIcon({ color = '#fff', size = 12 }: { color?: string; size?: number }) {
+export function CheckIcon({ color = '#fff', size = 12 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M20 6L9 17l-5-5" />
@@ -82,7 +83,7 @@ export function CheckIcon({ color = '#fff', size = 12 }: { color?: string; size?
   );
 }
 
-export function ShareIcon({ color = '#0B0C1D', size = 20 }: { color?: string; size?: number }) {
+export function ShareIcon({ color = '#0B0C1D', size = 20 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M16 6l-4-4-4 4" />
@@ -92,7 +93,7 @@ export function ShareIcon({ color = '#0B0C1D', size = 20 }: { color?: string; si
   );
 }
 
-export function InboxIcon({ color = '#0B0C1D', size = 22 }: { color?: string; size?: number }) {
+export function InboxIcon({ color = '#0B0C1D', size = 22 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M3 12h4l2 4h6l2-4h4" />
@@ -101,7 +102,7 @@ export function InboxIcon({ color = '#0B0C1D', size = 22 }: { color?: string; si
   );
 }
 
-export function UserPlusIcon({ color = '#0B0C1D', size = 20 }: { color?: string; size?: number }) {
+export function UserPlusIcon({ color = '#0B0C1D', size = 20 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Circle cx="9" cy="8" r="4" />
@@ -112,7 +113,7 @@ export function UserPlusIcon({ color = '#0B0C1D', size = 20 }: { color?: string;
   );
 }
 
-export function CameraIcon({ color = '#0B0C1D', size = 18 }: { color?: string; size?: number }) {
+export function CameraIcon({ color = '#0B0C1D', size = 18 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" />
@@ -121,7 +122,7 @@ export function CameraIcon({ color = '#0B0C1D', size = 18 }: { color?: string; s
   );
 }
 
-export function GearIcon({ color = '#0B0C1D', size = 22 }: { color?: string; size?: number }) {
+export function GearIcon({ color = '#0B0C1D', size = 22 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Circle cx="12" cy="12" r="3" />
@@ -130,7 +131,7 @@ export function GearIcon({ color = '#0B0C1D', size = 22 }: { color?: string; siz
   );
 }
 
-export function FilterIcon({ color = '#0B0C1D', size = 16 }: { color?: string; size?: number }) {
+export function FilterIcon({ color = '#0B0C1D', size = 16 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Line x1="4" y1="6" x2="20" y2="6" />
@@ -143,7 +144,7 @@ export function FilterIcon({ color = '#0B0C1D', size = 16 }: { color?: string; s
   );
 }
 
-export function PlusIcon({ color = '#0B0C1D', size = 18 }: { color?: string; size?: number }) {
+export function PlusIcon({ color = '#0B0C1D', size = 18 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M12 5v14" />
@@ -163,7 +164,7 @@ export function GoogleIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function AppleIcon({ color = '#0B0C1D', size = 18 }: { color?: string; size?: number }) {
+export function AppleIcon({ color = '#0B0C1D', size = 18 }: { color?: ColorValue; size?: number }) {
   const height = size * (512 / 384);
   return (
     <Svg width={size} height={height} viewBox="0 0 384 512" fill={color}>
