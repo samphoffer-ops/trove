@@ -90,9 +90,13 @@ export default function BoardDetail() {
     }
   }
 
+  // Optimistic: the tile goes on tap, not after the delete and the boards
+  // refetch behind it. The reload after settles it either way, so a failed
+  // delete brings the tile back.
   async function remove(item: BoardItem) {
-    await removeFromBoard(id!, item.product_id);
     setItems(prev => prev.filter(i => i.id !== item.id));
+    await removeFromBoard(id!, item.product_id);
+    load();
   }
 
   // A sold-out piece (#178) has nothing to shop, so a tap offers the one
