@@ -2,12 +2,12 @@ import { createClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createChunkedStorage } from './chunkedSecureStore';
 
-const ExpoSecureStoreAdapter = {
-  getItem:    (key: string) => SecureStore.getItemAsync(key),
-  setItem:    (key: string, value: string) => SecureStore.setItemAsync(key, value),
-  removeItem: (key: string) => SecureStore.deleteItemAsync(key),
-};
+// Sessions often exceed SecureStore's 2048-byte limit, so they are split
+// across several Keychain entries. Sessions written by the old plain adapter
+// are still read as-is, so nobody is signed out by the change (#181).
+const ExpoSecureStoreAdapter = createChunkedStorage(SecureStore);
 
 // Static export pre-renders routes in Node (no `window`), where AsyncStorage's
 // web implementation crashes on access. Use a no-op adapter there; real
