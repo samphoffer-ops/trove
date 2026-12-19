@@ -116,14 +116,14 @@ const styles = StyleSheet.create({
     ...Shadows.elevated,
   },
   tabBg: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: Radius.nav,
     overflow:     'hidden',
     borderWidth:  StyleSheet.hairlineWidth,
     borderColor:  Colors.border,
   },
   tabTint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: Colors.bg,
     opacity:         0.7,
   },
