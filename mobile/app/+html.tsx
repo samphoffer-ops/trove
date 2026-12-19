@@ -1,4 +1,4 @@
-import { ScrollViewStyleReset } from 'expo-router/html';
+import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
 import { Colors } from '@/lib/theme';
 
 // Custom root HTML for web — sets a real background color on html/body so
@@ -6,8 +6,11 @@ import { Colors } from '@/lib/theme';
 // before the page background paints, and adds viewport-fit=cover so content
 // can sit correctly behind the iPhone notch/home-indicator area.
 export default function Root({ children }: { children: React.ReactNode }) {
+  // SDK 58: the bundle, stylesheets and hydration script arrive as head/body
+  // nodes that this document must render; without them the page never loads JS.
+  const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
   return (
-    <html lang="en">
+    <html lang="en" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
@@ -33,8 +36,12 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <style id="trove-html-bg">{`
           html, body, #root { background-color: ${Colors.bg}; }
         `}</style>
+        {headNodes}
       </head>
-      <body>{children}</body>
+      <body {...bodyAttributes}>
+        {children}
+        {bodyNodes}
+      </body>
     </html>
   );
 }
