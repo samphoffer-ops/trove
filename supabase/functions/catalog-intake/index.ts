@@ -631,7 +631,10 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
   const shopify = () => probeShopify(brand.domain, fx, { feedDomain: brand.feed_domain });
   const ld = () => probeLdJson(brand.domain, fx, { cursor: brand.scrape_cursor ?? 0 });
   // Try the platform we last saw first, then the other — stores do migrate.
-  const scrape = brand.platform === 'ld_json' ? (await ld() ?? await shopify()) : (await shopify() ?? await ld());
+  // A feed_domain means a Shopify backend is known (hand-set for a headless
+  // store, or detected earlier), so Shopify through it always goes first.
+  const shopifyFirst = !!brand.feed_domain || brand.platform !== 'ld_json';
+  const scrape = shopifyFirst ? (await shopify() ?? await ld()) : (await ld() ?? await shopify());
   // Every outcome is recorded on the brand — brand_coverage (migration 025)
   // reads these to flag approved brands whose products aren't making it in.
   const recordHealth = (found: number, saved: number, error: string | null, extra: Record<string, unknown> = {}) =>
@@ -712,8 +715,14 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
 
   const incomplete = scrape.platform === 'shopify' && !scrape.complete;
   await recordHealth(all.length, all.length, incomplete ? 'products.json read stopped early (page error or page guard)' : null, {
-    platform: scrape.platform,
-    feed_domain: scrape.feedDomain,
+    // A non-null feed_domain is never overwritten: a hand-set headless feed
+    // host (#183) must survive a run where Shopify failed and ld_json won.
+    // That also pins platform, so a fallback run doesn't flip the brand off
+    // shopify; a fresh shopify scrape may still update both.
+    ...(brand.feed_domain && scrape.platform !== 'shopify' ? {} : {
+      platform: scrape.platform,
+      feed_domain: brand.feed_domain ?? scrape.feedDomain,
+    }),
     currency: scrape.currency,
     has_usd_pricing: scrape.hasUsdPricing,
     scrape_cursor: scrape.nextCursor,
@@ -1421,7 +1430,7 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
 
       // Judging only needs a sample, so a single page here — the full
       // catalog is scraped by refreshBrand below once a brand is approved.
-      const sample = await probeShopify(domain, fx, { maxPages: 1 }) ?? await probeLdJson(domain, fx, { maxPages: 12 });
+      const sample = await probeShopify(domain, fx, { maxPages: 1, feedDomain: existing?.feed_domain }) ?? await probeLdJson(domain, fx, { maxPages: 12 });
       if (!sample) {
         results.push({ domain, action: 'skipped_unscrapeable' });
         continue;
@@ -1452,8 +1461,10 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
         name: brandName,
         domain,
         status: finalStatus,
-        platform: sample.platform,
-        feed_domain: sample.feedDomain,
+        // Keep a hand-set feed_domain (and its platform) when re-judging an
+        // existing brand; the upsert would otherwise reset both.
+        platform: existing?.feed_domain && sample.platform !== 'shopify' ? existing.platform : sample.platform,
+        feed_domain: existing?.feed_domain ?? sample.feedDomain,
         currency: sample.currency,
         has_usd_pricing: sample.hasUsdPricing,
         judge_confidence: judgment.confidence ?? null,
