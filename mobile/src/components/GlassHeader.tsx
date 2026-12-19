@@ -23,10 +23,13 @@ export function Glass({ style, children }: { style: ViewStyle; children: ReactNo
   if (isLiquidGlassAvailable()) {
     return <GlassView glassEffectStyle="regular" isInteractive style={style}>{children}</GlassView>;
   }
+  // The blur is absolutely positioned, and on web CSS paints positioned
+  // elements over non-positioned siblings, so the icon would sit under it
+  // (#169). Give the children their own stacking layer above the blur.
   return (
     <View style={[style, styles.fallbackClip]}>
       <BlurView intensity={60} tint="systemThinMaterialLight" style={StyleSheet.absoluteFill} />
-      {children}
+      <View style={styles.fallbackContent}>{children}</View>
     </View>
   );
 }
@@ -88,4 +91,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fallbackClip: { overflow: 'hidden' },
+  // Positioned and later in order, so it paints above the absolute blur.
+  fallbackContent: { position: 'relative', zIndex: 1 },
 });
