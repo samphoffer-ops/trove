@@ -120,7 +120,7 @@ export const Typography: Record<string, TextStyle> = {
   wordmark: {
     fontFamily: SERIF,
     fontSize: 24,
-    letterSpacing: serifTracking(24),
+    letterSpacing: 0,
   },
   price: {
     fontSize: 12,
