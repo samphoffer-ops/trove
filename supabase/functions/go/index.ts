@@ -22,6 +22,15 @@ Deno.serve(createHandler({
     if (error) throw error;
     return data;
   },
+  isArchived: async (id) => {
+    const { data, error } = await admin
+      .from('products_archive')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw error;
+    return !!data;
+  },
   logClickOut: async ({ userId, productId, url, via }) => {
     const { error } = await admin.from('events').insert({
       user_id:    userId,

@@ -21,6 +21,7 @@ interface BoardState {
   unmarkPurchased: (boardId: string, productId: string) => Promise<void>;
   isProductSaved: (productId: string) => boolean;
   getBoardItems:  (boardId: string) => Promise<BoardItem[]>;
+  getSoldOutIds:  (productIds: string[]) => Promise<Set<string>>;
   inviteCollaborator: (boardId: string, userId: string) => Promise<void>;
   removeCollaborator: (boardId: string, userId: string) => Promise<void>;
 }
@@ -168,6 +169,22 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       .from('board_items').select('*').eq('board_id', boardId)
       .order('created_at', { ascending: false });
     return (data ?? []) as BoardItem[];
+  },
+
+  // Saved products that are no longer in the live catalog: the brand sold
+  // out or took the page down, and the refresh archived the row (#178).
+  // products' read policy only returns active rows, so anything asked for
+  // and not returned is sold out. A failed read marks nothing: a network
+  // blip must never make a whole board look sold out.
+  async getSoldOutIds(productIds) {
+    const ids = [...new Set(productIds)];
+    const active = new Set<string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await supabase.from('products').select('id').in('id', ids.slice(i, i + 100));
+      if (error) { console.error('getSoldOutIds:', error); return new Set(); }
+      for (const row of data ?? []) active.add(row.id);
+    }
+    return new Set(ids.filter(id => !active.has(id)));
   },
 
   async inviteCollaborator(boardId, userId) {
