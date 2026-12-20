@@ -13,6 +13,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useCurrencyStore } from '@/store/useCurrencyStore';
 import { useProductsStore } from '@/store/useProductsStore';
 import { initCrashReporting, withCrashReporting } from '@/lib/crash';
+import { initPushHandling, registerPushToken, usePushRouting } from '@/lib/push';
 
 // Off unless EXPO_PUBLIC_SENTRY_DSN is set (see src/lib/crash.ts).
 initCrashReporting();
@@ -20,6 +21,10 @@ initCrashReporting();
 // Keep the native splash up until fonts and the initial session are ready, so
 // nothing paints in fallback fonts. LaunchScreen takes over from it.
 SplashScreen.preventAutoHideAsync();
+
+// How notifications show while the app is open. Asking for permission
+// happens later, in context (see src/lib/push.ts).
+initPushHandling();
 
 // Young Serif is for large text only; everything else is the system font
 // (see Typography in src/lib/theme.ts).
@@ -66,6 +71,10 @@ function RootLayout() {
       const previousUserId = useAuthStore.getState().user?.id;
       setSession(session);
 
+      // Keep this device's push token pointed at whoever is signed in. No-op
+      // until the person has allowed notifications.
+      if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) void registerPushToken();
+
       if (event === 'SIGNED_IN') {
         // Supabase re-emits SIGNED_IN whenever the browser tab regains
         // focus/visibility, even for an already-active session (part of its
@@ -88,6 +97,10 @@ function RootLayout() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // A tapped notification opens its screen once launch has handed off.
+  const signedIn = useAuthStore(s => !!s.session && !!s.profile?.onboarding_completed_at);
+  usePushRouting(!launching && signedIn);
 
   useEffect(() => {
     if (fontsLoaded) injectWebFont();
@@ -126,6 +139,8 @@ function RootLayout() {
         <Stack.Screen name="profile"      options={{ presentation: 'card' }} />
         <Stack.Screen name="edit-profile" options={{ presentation: 'card' }} />
         <Stack.Screen name="settings"     options={{ presentation: 'card' }} />
+        <Stack.Screen name="notifications" options={{ presentation: 'card' }} />
+        <Stack.Screen name="notifications-primer" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />
         <Stack.Screen name="country"      options={{ presentation: 'card' }} />
         <Stack.Screen name="brand-review" options={{ presentation: 'card' }} />
         <Stack.Screen name="privacy-policy" options={{ presentation: 'card' }} />

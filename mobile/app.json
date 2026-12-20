@@ -54,6 +54,7 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
+      "expo-notifications",
       "@sentry/react-native/expo"
     ],
     "experiments": {

@@ -9,6 +9,7 @@ import { useSaveSheetStore } from '@/store/useSaveSheetStore';
 import { Colors, Radius, Typography, Spacing } from '@/lib/theme';
 import { CheckIcon, CloseIcon } from '@/components/Icons';
 import * as haptics from '@/lib/haptics';
+import { offerPush } from '@/lib/push';
 
 // Save to Board bottom sheet. Presented as a native iOS form sheet (registered
 // in app/_layout.tsx) with medium/large detents, so the system draws the
@@ -32,6 +33,15 @@ export default function SaveSheet() {
     router.back();
   }
 
+  // A save is the first moment notifications mean something (price drops on
+  // what you keep), so that's when Trove explains them, once this sheet is
+  // gone. offerPush() decides whether it's actually time (src/lib/push.ts).
+  function closeAfterSave() {
+    const art = product ? { image: product.image, blurhash: product.blurhash, ratio: product.ratio } : undefined;
+    close();
+    setTimeout(() => { void offerPush('first_save', art); }, 450);
+  }
+
   async function handleToggle(boardId: string) {
     if (!product) return;
     const board = boards.find(b => b.id === boardId)!;
@@ -44,7 +54,7 @@ export default function SaveSheet() {
       await addToBoard(boardId, product);
       // Brief pause so the checkmark fill is visible before the sheet dismisses —
       // tapping a board is a complete "save" action, not a multi-select staging area.
-      setTimeout(close, 400);
+      setTimeout(closeAfterSave, 400);
     }
   }
 
