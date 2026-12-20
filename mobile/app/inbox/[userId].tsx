@@ -139,15 +139,17 @@ export default function Conversation() {
           onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
         >
           {/* The thread's editorial moment (spec §1): the other person's name, oversized and left-aligned */}
-          <Text
-            {...DisplayScaling}
-            style={styles.name}
-            numberOfLines={2}
-            accessibilityRole="header"
+          {/* Tapping the name opens their profile (#99), like a contact in Messages */}
+          <Pressable
+            onPress={() => router.push(`/user/${userId}`)}
             onLayout={e => setTitleBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
+            accessibilityRole="button"
+            accessibilityHint="Opens their profile"
           >
-            {otherName}
-          </Text>
+            <Text {...DisplayScaling} style={styles.name} numberOfLines={2} accessibilityRole="header">
+              {otherName}
+            </Text>
+          </Pressable>
 
           {shares.length === 0 ? (
             <Text style={styles.emptyBody}>Nothing shared yet.</Text>
