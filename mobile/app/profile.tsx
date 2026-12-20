@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -44,12 +44,19 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!profile) return;
     fetchBoards();
-    supabase.from('follows').select('id', { count: 'exact' }).eq('following_id', profile.id)
-      .then(({ count }) => setFollowerCount(count ?? 0));
-    supabase.from('follows').select('id', { count: 'exact' }).eq('follower_id', profile.id)
-      .then(({ count }) => setFollowingCount(count ?? 0));
     fetchFollowedBrands(profile.id).then(setFollowedBrands);
   }, [profile]);
+
+  // On every focus, so following or unfollowing from a list (#100) shows
+  // when you come back.
+  const profileId = profile?.id;
+  useFocusEffect(useCallback(() => {
+    if (!profileId) return;
+    supabase.from('follows').select('id', { count: 'exact', head: true }).eq('following_id', profileId)
+      .then(({ count }) => setFollowerCount(count ?? 0));
+    supabase.from('follows').select('id', { count: 'exact', head: true }).eq('follower_id', profileId)
+      .then(({ count }) => setFollowingCount(count ?? 0));
+  }, [profileId]));
 
   const ownedBoards = boards.filter(b => b.isOwner);
   const totalSaved = boards.reduce((n, b) => n + (b.board_items?.length ?? 0), 0);
@@ -99,17 +106,33 @@ export default function ProfileScreen() {
 
         {/* Stats */}
         <View style={styles.statsRow}>
-          {[
+          {([
             { value: boards.length, label: boards.length === 1 ? 'Board' : 'Boards' },
             { value: totalSaved,    label: 'Saved' },
-            { value: followerCount, label: followerCount === 1 ? 'Follower' : 'Followers' },
-            { value: followingCount,label: 'Following' },
-          ].map(s => (
-            <View key={s.label} style={styles.stat}>
-              <Text style={styles.statValue}>{s.value}</Text>
-              <Text style={styles.statLabel}>{s.label}</Text>
-            </View>
-          ))}
+            { value: followerCount, label: followerCount === 1 ? 'Follower' : 'Followers', kind: 'followers' },
+            { value: followingCount,label: 'Following', kind: 'following' },
+          ] as { value: number; label: string; kind?: 'followers' | 'following' }[]).map(s => {
+            const body = (
+              <>
+                <Text style={styles.statValue}>{s.value}</Text>
+                <Text style={styles.statLabel}>{s.label}</Text>
+              </>
+            );
+            // Followers and following open their lists (#100).
+            return s.kind && profile ? (
+              <Pressable
+                key={s.label}
+                style={styles.stat}
+                onPress={() => router.push({ pathname: '/follows/[id]', params: { id: profile.id, kind: s.kind!, name: profile.display_name ?? profile.username } })}
+                accessibilityRole="button"
+                accessibilityLabel={`${s.value} ${s.label}`}
+              >
+                {body}
+              </Pressable>
+            ) : (
+              <View key={s.label} style={styles.stat}>{body}</View>
+            );
+          })}
         </View>
 
         {followedBrands.length > 0 && (
