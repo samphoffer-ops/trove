@@ -39,3 +39,11 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Push notifications (#102). JWT check stays on, and the function
+      # itself only accepts the service role key: the app never calls it.
+      - name: Deploy send-push
+        run: supabase functions deploy send-push --project-ref xxyserlkigllpmtxzlsa --use-api --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

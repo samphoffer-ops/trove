@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { Profile } from '@/types';
+import { unregisterPushToken } from '@/lib/push';
 
 interface AuthState {
   session:        Session | null;
@@ -79,6 +80,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async signOut() {
+    // Before signing out, while the session can still remove the row: this
+    // phone stops getting the signed-out person's notifications.
+    await unregisterPushToken().catch(() => {});
     await supabase.auth.signOut();
     set({ session: null, user: null, profile: null, profileLoading: false });
   },
