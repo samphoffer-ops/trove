@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { blurhashMany } from './blurhash.ts';
+import { checkProducts } from './linkcheck.ts';
 
 // What createClient() returns for an untyped database. ReturnType<typeof
 // createClient> infers `unknown` for the schema, which types every table
@@ -672,9 +673,17 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
     await recordHealth(all.length, 0, message);
     return { count: 0, removed: 0, error: message };
   }
+  // A 'stale' product was hidden by the dead-link check (#35, migration
+  // 054). The store still listing it doesn't mean its page works, so it
+  // stays hidden unless its URL or image changed; the check brings it
+  // back once the link works again.
+  for (const r of all) {
+    const e = existing.get(r.id as string);
+    if (e?.status === 'stale' && e.url === r.url && e.image === r.image) r.status = 'stale';
+  }
   const changed = all.filter(r => {
     const e = existing.get(r.id as string);
-    return !e || e.status !== 'active' || productFingerprint(e) !== productFingerprint(r);
+    return !e || e.status !== r.status || productFingerprint(e) !== productFingerprint(r);
   });
   await setBlurhashes(changed, existing);
   const { saved, error } = await upsertProducts(admin, changed);
@@ -695,11 +704,11 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
   // Safe on partial scrapes too, since it only touches pages seen this run.
   const idByUrl = new Map(all.map(r => [r.url as string, r.id as string]));
   const superseded = [...existing.values()]
-    .filter(e => e.status === 'active' && idByUrl.has(e.url) && idByUrl.get(e.url) !== e.id)
+    .filter(e => isListed(e) && idByUrl.has(e.url) && idByUrl.get(e.url) !== e.id)
     .map(e => e.id);
   removed += await retireProducts(admin, superseded, now);
   if (scrape.complete) {
-    const gone = [...existing.values()].filter(e => e.status === 'active' && !rows.has(e.id)).map(e => e.id);
+    const gone = [...existing.values()].filter(e => isListed(e) && !rows.has(e.id)).map(e => e.id);
     removed += await retireProducts(admin, gone, now);
   }
 
@@ -720,6 +729,10 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
 
   return { count: all.length, written: changed.length, removed, currency: scrape.currency, usd_pricing: scrape.hasUsdPricing };
 }
+
+// Active, or hidden by the dead-link check: either way still a product
+// the store had, so one it no longer lists is archived.
+const isListed = (e: { status: string }) => e.status === 'active' || e.status === 'stale';
 
 // Retired products move to products_archive (migration 046, #178) rather
 // than staying in products as status 'removed', so live queries and
@@ -1064,6 +1077,11 @@ async function refreshClaimed(admin: AdminClient, claim: RefreshClaim) {
   }
 }
 
+// 15 products a minute, 3 at a time: gentle enough that Shopify's
+// per-IP limit doesn't start answering 429 (a 250-request burst did).
+const LINK_CHECK_BATCH = 15;
+const LINK_CHECK_CONCURRENCY = 3;
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -1395,6 +1413,7 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
       return respond({ flagged: data ?? [] });
     }
 
+<<<<<<< HEAD
     // Scheduled refresh (#34, migration 053). pg_cron calls this every
     // minute while the day's run has brands left. Each call claims one
     // brand, answers 202 straight away, and refreshes it in the
@@ -1436,6 +1455,30 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
           .eq('run_id', latest.id).in('status', ['failed', 'timed_out']).order('domain')
         : { data: [] };
       return respond({ runs: runs ?? [], problems: problems ?? [] }, 200);
+=======
+    // Dead-link check (#35, migration 054). pg_cron calls this every
+    // minute. Claims a batch of products (one per brand), answers 202,
+    // and checks their page and image links in the background.
+    // { "action": "check_links" }                — background
+    // { "action": "check_links", "wait": true }   — waits and returns the results
+    if (body.action === 'check_links') {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: batch, error } = await admin.rpc('link_check_claim', {
+        p_limit: Math.min(body.limit ?? LINK_CHECK_BATCH, LINK_CHECK_BATCH), p_per_brand: 1,
+      });
+      if (error) return respond({ error: error.message }, 500);
+      const products = (batch ?? []) as { id: string; url: string; image: string }[];
+      if (products.length === 0) return respond({ claimed: 0 }, 200);
+      const work = (async () => {
+        const results = await checkProducts(fetch, products, LINK_CHECK_CONCURRENCY);
+        const { data, error } = await admin.rpc('link_check_report', { p_results: results });
+        if (error) console.error('[check_links] link_check_report failed:', error.message);
+        return { results, ...(data?.[0] ?? {}), error: error?.message };
+      })();
+      if (body.wait) return respond({ claimed: products.length, ...await work }, 200);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      return respond({ claimed: products.length }, 202);
+>>>>>>> 1e4d6a5 (Dead-link check: hide products whose page or image is dead (#35))
     }
 
     // Convenience action: re-scrape currently-approved brands.
