@@ -1,0 +1,8 @@
+{
+  "name": "trove-app-icon",
+  "private": true,
+  "description": "Renders the app icon PNGs from the TroveMark paths. See README.md.",
+  "type": "module",
+  "scripts": { "render": "node render.mjs" },
+  "dependencies": { "@resvg/resvg-js": "^2.6.2" }
+}
