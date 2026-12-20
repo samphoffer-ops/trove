@@ -17,10 +17,14 @@ interface Props {
 }
 
 const BUTTON = 46;
-const GAP = 14;
+// Each item is a fixed width so the pill can be sized before layout. It has
+// to fit the longest label ("Not for me"); a longer one shrinks to fit.
+const ITEM_W = 76;
+const GAP = 8;
 const PAD_H = 10;
 const PAD_TOP = 8;
-const LABEL_HEIGHT = 14;
+const LABEL_GAP = 4;
+const LABEL_HEIGHT = (Typography.label.lineHeight ?? 16) + LABEL_GAP;
 
 // Pinterest-style long-press menu — a small pill of icon buttons that pops
 // in right where the finger landed, not a bottom sheet. Dismisses on tap
@@ -40,7 +44,7 @@ export function QuickActionsMenu({ anchor, actions, onDismiss }: Props) {
 
   if (!anchor) return null;
 
-  const pillWidth  = actions.length * BUTTON + (actions.length - 1) * GAP + PAD_H * 2;
+  const pillWidth  = actions.length * ITEM_W + (actions.length - 1) * GAP + PAD_H * 2;
   const pillHeight = BUTTON + LABEL_HEIGHT + PAD_TOP + PAD_H;
   const margin = 12;
 
@@ -69,7 +73,7 @@ export function QuickActionsMenu({ anchor, actions, onDismiss }: Props) {
         {actions.map(action => (
           <Pressable key={action.key} style={styles.item} onPress={() => select(action)} hitSlop={4}>
             <View style={styles.btn}>{action.icon(Colors.text)}</View>
-            <Text style={styles.label} numberOfLines={1}>{action.label}</Text>
+            <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{action.label}</Text>
           </Pressable>
         ))}
       </Animated.View>
@@ -89,7 +93,7 @@ const styles = StyleSheet.create({
     borderRadius:    Radius.card,
     ...Shadows.elevated,
   },
-  item:  { alignItems: 'center' },
+  item:  { width: ITEM_W, alignItems: 'center' },
   btn: {
     width:           BUTTON,
     height:          BUTTON,
@@ -101,6 +105,8 @@ const styles = StyleSheet.create({
   label: {
     ...Typography.label,
     color:     Colors.textMuted,
-    marginTop: 4,
+    marginTop: LABEL_GAP,
+    alignSelf: 'stretch',
+    textAlign: 'center',
   },
 });
