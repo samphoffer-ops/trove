@@ -11,6 +11,7 @@
 // default PII is off, and URL query strings and email addresses are scrubbed
 // from breadcrumbs and messages before anything leaves the device.
 import * as Sentry from '@sentry/react-native';
+import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
 import type { ComponentType } from 'react';
 import { Platform } from 'react-native';
@@ -19,6 +20,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;
 const REPORT_IN_DEV = process.env.EXPO_PUBLIC_SENTRY_DEV === '1';
 const TEST_MODE = process.env.EXPO_PUBLIC_SENTRY_TEST;
+
+// expo-application's native module, looked up softly: importing the package
+// throws on a dev client built before it was added.
+const app = requireOptionalNativeModule<{
+  nativeApplicationVersion: string | null;
+  nativeBuildVersion: string | null;
+}>('ExpoApplication');
 
 const enabled = !!DSN && Platform.OS !== 'web' && (!__DEV__ || REPORT_IN_DEV);
 
@@ -53,8 +61,8 @@ export function initCrashReporting() {
   });
 
   // Native contexts already carry these; tags make them filterable in Sentry.
-  Sentry.setTag('app_version', Constants.nativeAppVersion ?? Constants.expoConfig?.version ?? 'unknown');
-  Sentry.setTag('build_number', Constants.nativeBuildVersion ?? 'unknown');
+  Sentry.setTag('app_version', app?.nativeApplicationVersion ?? Constants.expoConfig?.version ?? 'unknown');
+  Sentry.setTag('build_number', app?.nativeBuildVersion ?? 'unknown');
 
   if (TEST_MODE === 'event') {
     Sentry.captureException(new Error('Trove Sentry test event'));
