@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
 import { Image } from 'expo-image';
 import { productPlaceholder } from '@/lib/placeholder';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -134,15 +134,30 @@ export default function BoardDetail() {
           <Pressable style={styles.iconBtn} onPress={() => goBack('/(tabs)/boards')} hitSlop={8} accessibilityLabel="Back">
             <ChevronLeftIcon />
           </Pressable>
-          {canEdit && (
-            <Pressable style={styles.iconBtn} onPress={changeCoverImage} disabled={uploadingCover} hitSlop={8} accessibilityLabel="Change cover">
-              <CameraIcon size={18} />
-            </Pressable>
-          )}
+          <View style={styles.topActions}>
+            {canEdit && (
+              <Pressable style={styles.iconBtn} onPress={changeCoverImage} disabled={uploadingCover} hitSlop={8} accessibilityLabel="Change cover">
+                <CameraIcon size={18} />
+              </Pressable>
+            )}
+            {/* Name and privacy (#201): the owner's alone, not an editor's */}
+            {board.isOwner && (
+              <Pressable
+                style={styles.textBtn}
+                onPress={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit board"
+              >
+                <Text style={styles.textBtnText}>Edit</Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         <Text {...DisplayScaling} style={styles.name}>{board.name}</Text>
         <Text style={styles.meta}>
+          {!board.is_public ? 'Private  ·  ' : ''}
           {items.length > 0 && items.every(i => soldOut.has(i.product_id))
             ? 'All sold out'
             : `${formatMoney(total, totalCurrency)} total`}
@@ -253,6 +268,9 @@ const styles = StyleSheet.create({
   content:    { paddingHorizontal: Spacing.screen, paddingBottom: 100 },
   topRow:     { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing[5] },
   iconBtn:    { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
+  topActions: { flexDirection: 'row', gap: Spacing[3] },
+  textBtn:    { height: 36, paddingHorizontal: Spacing[5], borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
+  textBtnText:{ ...Typography.cardTitle, color: Colors.text },
   name:       { ...Typography.display, color: Colors.text },
   meta:       { ...Typography.caption, color: Colors.textMuted, marginTop: Spacing[2], marginBottom: Spacing[5] },
   tile:       { width: '100%', marginBottom: Spacing.gutter, borderRadius: Radius.card, overflow: 'hidden', backgroundColor: Colors.stoneSoft },
