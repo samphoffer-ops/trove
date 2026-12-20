@@ -54,11 +54,17 @@ export default function UserProfile() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
-  // Re-read after a block or unblock too (block_user drops follows).
+  // Re-read after a block or unblock too (block_user drops follows). Keyed
+  // on these fields, not `data`, so the optimistic count change in
+  // toggleFollow doesn't trigger a read that races the write.
+  const profileId = data?.profile.id;
+  const canFollow = !!data && !data.is_self && !data.blocked_by_me && !data.unavailable;
   useEffect(() => {
-    if (!data || data.is_self || data.blocked_by_me || data.unavailable) { setIsFollowing(false); return; }
-    fetchIsFollowing(data.profile.id).then(setIsFollowing);
-  }, [data]);
+    if (!profileId || !canFollow) { setIsFollowing(false); return; }
+    let stale = false;
+    fetchIsFollowing(profileId).then(v => { if (!stale) setIsFollowing(v); });
+    return () => { stale = true; };
+  }, [profileId, canFollow]);
   useEffect(() => {
     if (id) fetchFollowedBrands(id).then(setFollowedBrands).catch(() => setFollowedBrands([]));
   }, [id]);
