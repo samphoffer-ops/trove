@@ -13,6 +13,7 @@ import { MasonryGrid } from '@/components/MasonryGrid';
 import { ShareSheet } from '@/components/ShareSheet';
 import { QuickActionsMenu, QuickAction } from '@/components/QuickActionsMenu';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
+import { webColumn } from '@/components/WebFrame';
 import { Product, Profile } from '@/types';
 import { Colors, Radius, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/lib/theme';
 import * as haptics from '@/lib/haptics';
@@ -122,7 +123,7 @@ export default function SearchScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={{ paddingTop: headerInset, paddingBottom: insets.bottom + 100 }}
+        contentContainerStyle={[{ paddingTop: headerInset, paddingBottom: insets.bottom + 100 }, webColumn()]}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
