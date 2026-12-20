@@ -109,6 +109,8 @@ export function BoardCard({ board, style }: { board: Board; style?: object }) {
       <BoardBento board={board} />
       <View style={styles.info}>
         <Text style={styles.name} numberOfLines={1}>{board.name}</Text>
+        {/* Only the owner ever sees a private board (#201) */}
+        {!board.is_public && <Text style={styles.private}>Private</Text>}
       </View>
     </Pressable>
   );
@@ -124,8 +126,9 @@ const styles = StyleSheet.create({
   content:   { paddingHorizontal: Spacing.screen, paddingBottom: 100, gap: Spacing[6], width: '100%', ...(Platform.OS === 'web' ? {} : { maxWidth: 560, alignSelf: 'center' as const }) },
   gridRow:   { flexDirection: 'row', gap: Spacing[6] },
   gridCell:  { flex: 1 },
-  info:      { paddingTop: Spacing[3] },
-  name:      { ...Typography.cardTitle, color: Colors.text },
+  info:      { paddingTop: Spacing[3], flexDirection: 'row', alignItems: 'baseline', gap: Spacing[3] },
+  private:   { ...Typography.label, color: Colors.textMuted },
+  name:      { ...Typography.cardTitle, color: Colors.text, flexShrink: 1 },
   // Copy top-left, the one action in the thumb zone.
   empty:     { flex: 1, justifyContent: 'space-between', paddingHorizontal: Spacing.screen, paddingTop: Spacing[6] },
   emptyTitle:{ ...Typography.display, color: Colors.text, marginBottom: Spacing[4] },

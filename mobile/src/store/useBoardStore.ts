@@ -12,7 +12,9 @@ interface BoardState {
   loading:        boolean;
   fetchBoards:    () => Promise<void>;
   fetchBoardById: (boardId: string) => Promise<Board | null>;
-  createBoard:    (name: string, product?: Product) => Promise<Board | null>;
+  createBoard:    (name: string, product?: Product, isPublic?: boolean) => Promise<Board | null>;
+  /** Owner only (#201). Returns an error message, or null. */
+  updateBoard:    (boardId: string, changes: { name?: string; is_public?: boolean }) => Promise<string | null>;
   addToBoard:     (boardId: string, product: Product) => Promise<void>;
   removeFromBoard:(boardId: string, productId: string) => Promise<void>;
   setCover:       (boardId: string, productId: string) => Promise<void>;
@@ -63,12 +65,12 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     return { ...(data as Board), isOwner: data.user_id === user?.id };
   },
 
-  async createBoard(name, product) {
+  async createBoard(name, product, isPublic = true) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
     const { data: board, error } = await supabase
       .from('boards')
-      .insert({ user_id: user.id, name, cover_product_id: product?.id ?? null })
+      .insert({ user_id: user.id, name, cover_product_id: product?.id ?? null, is_public: isPublic })
       .select()
       .single();
     if (error || !board) return null;
@@ -80,6 +82,13 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     }
     await get().fetchBoards();
     return board as Board;
+  },
+
+  async updateBoard(boardId, changes) {
+    const { error } = await supabase.from('boards').update(changes).eq('id', boardId);
+    if (error) return error.message;
+    set(state => ({ boards: state.boards.map(b => (b.id === boardId ? { ...b, ...changes } : b)) }));
+    return null;
   },
 
   async addToBoard(boardId, product) {

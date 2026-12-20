@@ -6,6 +6,7 @@ import { useBoardStore } from '@/store/useBoardStore';
 import { Colors, Radius, Typography, Spacing } from '@/lib/theme';
 import * as haptics from '@/lib/haptics';
 import { notify } from '@/lib/alerts';
+import { PrivacySwitch } from '@/components/PrivacySwitch';
 
 // New-board bottom sheet. Presented as a native iOS form sheet (registered in
 // app/_layout.tsx), so the system draws the grabber, glass and keyboard
@@ -15,12 +16,14 @@ export default function NewBoardSheet() {
   const createBoard = useBoardStore(s => s.createBoard);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
+  // New boards are public, as before #201, unless you switch this on.
+  const [isPrivate, setIsPrivate] = useState(false);
   const trimmed = name.trim();
 
   async function handleCreate() {
     if (!trimmed || saving) return;
     setSaving(true);
-    const board = await createBoard(trimmed);
+    const board = await createBoard(trimmed, undefined, !isPrivate);
     setSaving(false);
     if (!board) { notify('Couldn\'t create board', 'Try again in a moment.'); return; }
     haptics.boardCreated();
@@ -40,6 +43,7 @@ export default function NewBoardSheet() {
         returnKeyType="done"
         onSubmitEditing={handleCreate}
       />
+      <PrivacySwitch isPrivate={isPrivate} onChange={setIsPrivate} />
       <Pressable style={[styles.createBtn, !trimmed && styles.createBtnDisabled]} onPress={handleCreate} disabled={!trimmed || saving}>
         <Text style={styles.createBtnText}>Create</Text>
       </Pressable>
