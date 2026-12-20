@@ -7,7 +7,8 @@ import { searchProducts, useProductsStore } from '@/store/useProductsStore';
 import { useBoardStore } from '@/store/useBoardStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { searchProfiles, fetchFollowing } from '@/lib/social';
-import { supabase } from '@/lib/supabase';
+import { followUser, unfollowUser } from '@/lib/follows';
+import { notify } from '@/lib/alerts';
 import { ProductCard } from '@/components/ProductCard';
 import { MasonryGrid } from '@/components/MasonryGrid';
 import { ShareSheet } from '@/components/ShareSheet';
@@ -81,8 +82,16 @@ export default function SearchScreen() {
       isFollowing ? next.delete(personId) : next.add(personId);
       return next;
     });
-    if (isFollowing) await supabase.from('follows').delete().eq('follower_id', user.id).eq('following_id', personId);
-    else await supabase.from('follows').insert({ follower_id: user.id, following_id: personId });
+    const error = isFollowing ? await unfollowUser(personId) : await followUser(personId);
+    if (error) {
+      // Undo the optimistic change (a block refuses the follow, #100).
+      setFollowingIds(prev => {
+        const next = new Set(prev);
+        isFollowing ? next.add(personId) : next.delete(personId);
+        return next;
+      });
+      notify(isFollowing ? 'Couldn\'t unfollow' : 'Couldn\'t follow', 'Check your connection and try again.');
+    }
   }
 
   const products = searchResults.slice(0, visibleCount);

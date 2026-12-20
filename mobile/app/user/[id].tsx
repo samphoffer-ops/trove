@@ -5,6 +5,9 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchFollowedBrands } from '@/lib/social';
 import { fetchPublicProfile, PublicProfile, PublicProfileBoard } from '@/lib/publicProfile';
+import { fetchIsFollowing, followUser, unfollowUser, FollowKind } from '@/lib/follows';
+import { notify } from '@/lib/alerts';
+import * as haptics from '@/lib/haptics';
 import { ChevronLeftIcon, DotsIcon } from '@/components/Icons';
 import { BoardBento } from '@/components/BoardBento';
 import { useSafetyActions } from '@/components/useSafetyActions';
@@ -14,14 +17,15 @@ import { WebFrame } from '@/components/WebFrame';
 import { goBack } from '@/lib/navigation';
 
 // Public profile (#99): who someone is and what they've saved, led by
-// their boards. Reached from a DM thread, search and blocked accounts, and
-// from follows once #100 lands.
+// their boards. Reached from a DM thread, search, blocked accounts and
+// follower lists.
 //
 // Layout: name left-aligned and oversized (the editorial moment), a quiet
-// stats line, then boards: the newest full width, the rest two up. The one
-// primary action, Message, is bottom-anchored in the thumb zone like
-// "Shop at" on product detail. The bar has room for Follow beside it (#100),
-// and the stats line for follower counts.
+// stats line (followers and following open their lists, #100), then
+// boards: the newest full width, the rest two up. Follow and Message sit in
+// a bottom-anchored bar in the thumb zone, like "Shop at" on product
+// detail. Follow is the one primary (coral) action; once you follow, it
+// turns chartreuse, the selected state.
 
 const MAX_WIDTH = 560;
 
@@ -35,6 +39,8 @@ export default function UserProfile() {
   const [data, setData] = useState<PublicProfile | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [followedBrands, setFollowedBrands] = useState<Brand[]>([]);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -48,6 +54,17 @@ export default function UserProfile() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  // Re-read after a block or unblock too (block_user drops follows). Keyed
+  // on these fields, not `data`, so the optimistic count change in
+  // toggleFollow doesn't trigger a read that races the write.
+  const profileId = data?.profile.id;
+  const canFollow = !!data && !data.is_self && !data.blocked_by_me && !data.unavailable;
+  useEffect(() => {
+    if (!profileId || !canFollow) { setIsFollowing(false); return; }
+    let stale = false;
+    fetchIsFollowing(profileId).then(v => { if (!stale) setIsFollowing(v); });
+    return () => { stale = true; };
+  }, [profileId, canFollow]);
   useEffect(() => {
     if (id) fetchFollowedBrands(id).then(setFollowedBrands).catch(() => setFollowedBrands([]));
   }, [id]);
@@ -71,6 +88,27 @@ export default function UserProfile() {
     extrapolate: 'clamp',
   });
 
+  async function toggleFollow() {
+    if (!data || followBusy) return;
+    const next = !isFollowing;
+    haptics.onboardingSelect();
+    setFollowBusy(true);
+    setIsFollowing(next);
+    setData(d => d && { ...d, follower_count: Math.max(0, d.follower_count + (next ? 1 : -1)) });
+    const error = next ? await followUser(data.profile.id) : await unfollowUser(data.profile.id);
+    if (error) {
+      setIsFollowing(!next);
+      setData(d => d && { ...d, follower_count: Math.max(0, d.follower_count + (next ? -1 : 1)) });
+      notify(next ? 'Couldn\'t follow' : 'Couldn\'t unfollow', 'Check your connection and try again.');
+    }
+    setFollowBusy(false);
+  }
+
+  function openList(kind: FollowKind) {
+    if (!profile) return;
+    router.push({ pathname: '/follows/[id]', params: { id: profile.id, kind, name } });
+  }
+
   function openThread() {
     if (!profile) return;
     router.push({ pathname: '/inbox/[userId]', params: { userId: profile.id, name } });
@@ -80,12 +118,18 @@ export default function UserProfile() {
   const boards = hidden ? [] : data?.boards ?? [];
   const [lead, ...rest] = boards;
 
-  const stats = data && !hidden
-    ? [plural(data.board_count, 'board'), `${data.saved_count.toLocaleString()} saved`]
+  const stats: { label: string; onPress?: () => void }[] = data && !hidden
+    ? [
+        { label: plural(data.follower_count, 'follower'), onPress: () => openList('followers') },
+        { label: `${data.following_count.toLocaleString()} following`, onPress: () => openList('following') },
+        { label: plural(data.board_count, 'board') },
+        { label: `${data.saved_count.toLocaleString()} saved` },
+      ]
     : [];
 
-  // Bottom bar: Message for anyone you can message; Edit profile on your
-  // own; Unblock when you've blocked them. Nothing when they've blocked you.
+  // Bottom bar: Follow and Message for anyone you can reach; Edit profile on
+  // your own; Unblock when you've blocked them. Nothing when they've blocked
+  // you.
   let bar: React.ReactNode = null;
   if (data?.is_self) {
     bar = (
@@ -101,9 +145,21 @@ export default function UserProfile() {
     );
   } else if (data?.can_message) {
     bar = (
-      <Pressable style={styles.barBtn} onPress={openThread} accessibilityRole="button" accessibilityHint={`Opens your messages with ${name}`}>
-        <Text style={styles.barBtnText}>Message</Text>
-      </Pressable>
+      <>
+        <Pressable
+          style={[styles.barBtn, isFollowing && styles.barBtnSelected]}
+          onPress={toggleFollow}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isFollowing, busy: followBusy }}
+          accessibilityLabel={isFollowing ? `Following ${name}` : `Follow ${name}`}
+          accessibilityHint={isFollowing ? 'Double-tap to unfollow' : undefined}
+        >
+          <Text style={styles.barBtnText}>{isFollowing ? 'Following' : 'Follow'}</Text>
+        </Pressable>
+        <Pressable style={[styles.barBtn, styles.barBtnQuiet]} onPress={openThread} accessibilityRole="button" accessibilityHint={`Opens your messages with ${name}`}>
+          <Text style={styles.barBtnText}>Message</Text>
+        </Pressable>
+      </>
     );
   }
 
@@ -173,7 +229,20 @@ export default function UserProfile() {
           <Text style={styles.handle}>@{profile.username}</Text>
           {profile.bio && !hidden ? <Text style={styles.bio}>{profile.bio}</Text> : null}
           {stats.length > 0 && (
-            <Text style={styles.stats} accessibilityLabel={stats.join(', ')}>{stats.join('  ·  ')}</Text>
+            <View style={styles.statsRow}>
+              {stats.map((stat, i) => (
+                <View key={stat.label} style={styles.statItem}>
+                  {i > 0 && <Text style={styles.stats} importantForAccessibility="no" accessibilityElementsHidden>  ·  </Text>}
+                  {stat.onPress ? (
+                    <Pressable onPress={stat.onPress} hitSlop={{ top: 10, bottom: 10 }} accessibilityRole="button">
+                      <Text style={[styles.stats, styles.statsLink]}>{stat.label}</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.stats}>{stat.label}</Text>
+                  )}
+                </View>
+              ))}
+            </View>
           )}
 
           {data.unavailable && (
@@ -228,7 +297,6 @@ export default function UserProfile() {
 
       {state === 'ready' && bar && (
         <View style={[styles.bar, { paddingBottom: insets.bottom + Spacing[4] }]}>
-          {/* #100 adds Follow to the left of this, the two sharing the row */}
           {bar}
         </View>
       )}
@@ -269,7 +337,10 @@ const styles = StyleSheet.create({
   name:         { ...Typography.display, color: Colors.text },
   handle:       { ...Typography.body, color: Colors.textMuted, marginTop: Spacing[1] },
   bio:          { ...Typography.body, color: Colors.text, marginTop: Spacing[4], maxWidth: 420 },
-  stats:        { ...Typography.label, color: Colors.textMuted, marginTop: Spacing[4], fontVariant: ['tabular-nums'] },
+  statsRow:     { flexDirection: 'row', flexWrap: 'wrap', marginTop: Spacing[4] },
+  statItem:     { flexDirection: 'row', alignItems: 'center' },
+  stats:        { ...Typography.label, color: Colors.textMuted, fontVariant: ['tabular-nums'] },
+  statsLink:    { color: Colors.text },
   notice:       { ...Typography.body, color: Colors.textMuted, marginTop: Spacing[6], maxWidth: 360 },
 
   boards:       { marginTop: Spacing[6], gap: Spacing[6] },
@@ -305,5 +376,6 @@ const styles = StyleSheet.create({
   },
   barBtn:       { flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.full, paddingVertical: 16, alignItems: 'center' },
   barBtnQuiet:  { backgroundColor: Colors.stoneSoft },
+  barBtnSelected: { backgroundColor: Colors.accentLime },
   barBtnText:   { ...Typography.cardTitle, color: Colors.text },
 });

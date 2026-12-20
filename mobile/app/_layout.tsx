@@ -133,6 +133,7 @@ function RootLayout() {
         <Stack.Screen name="board/new"    options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />
         <Stack.Screen name="save"         options={{ presentation: 'formSheet', sheetAllowedDetents: [0.5, 1.0], sheetInitialDetentIndex: 0, sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />
         <Stack.Screen name="user/[id]"    options={{ presentation: 'card' }} />
+        <Stack.Screen name="follows/[id]" options={{ presentation: 'card' }} />
         <Stack.Screen name="brand/[id]"   options={{ presentation: 'card' }} />
         <Stack.Screen name="inbox/index"  options={{ presentation: 'card' }} />
         <Stack.Screen name="inbox/[userId]" options={{ presentation: 'card' }} />
