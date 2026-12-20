@@ -13,6 +13,7 @@ import { EditorialBento } from '@/components/EditorialBento';
 import { QuickActionsMenu, QuickAction } from '@/components/QuickActionsMenu';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
 import { webColumn } from '@/components/WebFrame';
+import { FollowingFeed } from '@/components/FollowingFeed';
 import { BookmarkIcon, CloseIcon } from '@/components/Icons';
 import { Product } from '@/types';
 import { Colors, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/lib/theme';
@@ -177,6 +178,9 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [firstFetchDone, setFirstFetchDone] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  // Your edit (the ranked catalog) or Following (#101: what the people you
+  // follow save). The masthead is the switch.
+  const [view, setView] = useState<FeedView>('edit');
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrollY = useScrollOffset(scrollRef);
 
@@ -258,6 +262,17 @@ export default function FeedScreen() {
     setRefreshing(false);
   }, []);
 
+  const masthead = <Masthead view={view} onChange={setView} />;
+
+  if (view === 'following') {
+    return (
+      <View style={styles.root}>
+        <FollowingFeed header={masthead} topInset={headerInset} />
+        <GlassHeader />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <Animated.ScrollView
@@ -280,10 +295,7 @@ export default function FeedScreen() {
         ) : (
           <>
             {/* Masthead: the feed's opening, so the grid doesn't start cold */}
-            <View style={styles.masthead}>
-              <Text {...DisplayScaling} {...OneLineHeader} style={styles.mastheadTitle} accessibilityRole="header">Your edit</Text>
-              <View style={styles.rule} />
-            </View>
+            {masthead}
             {/* Each block is a direct child of the scroll content: bentos read their own y for parallax */}
             {pagedBlocks.map(block => block.type === 'grid' ? (
               <MasonryGrid
@@ -333,7 +345,9 @@ const styles = StyleSheet.create({
   content:      { paddingBottom: 100 },
   contentEmpty: { flexGrow: 1 },
   masthead:      { paddingHorizontal: Spacing.screen, paddingTop: Spacing[4], paddingBottom: Spacing[5] },
-  mastheadTitle: { ...Typography.displayXl, color: Colors.text, marginLeft: -2, marginBottom: Spacing[5] },
+  mastheadRow:   { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: Spacing[4], marginBottom: Spacing[5] },
+  mastheadTitle: { ...Typography.displayXl, color: Colors.text, marginLeft: -2, flexShrink: 1 },
+  mastheadOther: { ...Typography.headline, color: Colors.textLight },
   rule:          { height: StyleSheet.hairlineWidth, backgroundColor: Colors.borderStrong },
 
   firstLoad: { marginTop: Spacing[6] * 2 },
@@ -370,3 +384,38 @@ const styles = StyleSheet.create({
   caughtUpLine: { flex: 1, height: 0.5, backgroundColor: Colors.border },
   caughtUpText: { ...Typography.label, color: Colors.textMuted },
 });
+
+type FeedView = 'edit' | 'following';
+const VIEW_TITLES: Record<FeedView, string> = { edit: 'Your edit', following: 'Following' };
+
+// The feed's masthead doubles as its switch (#101): the current view set
+// large, the other one small and muted on the same baseline. Tapping the
+// small one swaps them. Same idea as the Followers / Following screen.
+function Masthead({ view, onChange }: { view: FeedView; onChange: (v: FeedView) => void }) {
+  const other: FeedView = view === 'edit' ? 'following' : 'edit';
+  return (
+    <View style={styles.masthead}>
+      <View style={styles.mastheadRow} accessibilityRole="tablist">
+        <Text
+          {...DisplayScaling}
+          {...OneLineHeader}
+          style={styles.mastheadTitle}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: true }}
+        >
+          {VIEW_TITLES[view]}
+        </Text>
+        <Pressable
+          onPress={() => { haptics.onboardingSelect(); onChange(other); }}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: false }}
+          accessibilityLabel={VIEW_TITLES[other]}
+        >
+          <Text {...DisplayScaling} style={styles.mastheadOther}>{VIEW_TITLES[other]}</Text>
+        </Pressable>
+      </View>
+      <View style={styles.rule} />
+    </View>
+  );
+}

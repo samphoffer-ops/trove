@@ -1,6 +1,6 @@
 import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, FlatList, ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { supabase } from '@/lib/supabase';
 import { fetchFollowingFeed, groupFeed, FeedEntry, FeedActor } from '@/lib/followingFeed';
@@ -64,6 +64,13 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // Back from a profile you just followed (or a board you made private):
+  // reload quietly rather than show a stale feed.
+  const mounted = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (mounted.current) load();
+    mounted.current = true;
+  }, [load]));
 
   async function refresh() {
     setRefreshing(true);
@@ -93,11 +100,11 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
   if (isEmpty || state === 'error') {
     return (
       <ScrollView
-        contentContainerStyle={styles.emptyScroll}
+        contentContainerStyle={[styles.emptyScroll, { paddingTop: topInset }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.ink} />}
       >
         {header}
-        <View style={[styles.empty, { paddingTop: topInset }]}>
+        <View style={styles.empty}>
           <Text {...DisplayScaling} style={styles.emptyTitle} accessibilityRole="header">
             {state === 'error' ? 'Couldn\'t load' : followsAnyone ? 'Quiet, for now' : 'Find your people'}
           </Text>
@@ -189,7 +196,8 @@ function Entry({ entry }: { entry: FeedEntry }) {
       {entry.products.length === 1 ? (
         <Piece product={first} style={[styles.single, { aspectRatio: 1 / ratioOf(first) }]} label={formatPrice(first)} />
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} scrollsToTop={false}>
+        // Runs edge to edge, so the next piece peeks in at the screen's edge.
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.stripScroll} contentContainerStyle={styles.strip} scrollsToTop={false}>
           {entry.products.map(p => (
             <Piece key={p.id} product={p} style={{ height: STRIP_HEIGHT, width: STRIP_HEIGHT / ratioOf(p) }} label={formatPrice(p)} />
           ))}
@@ -221,9 +229,9 @@ function Piece({ product, style, label }: { product: Product; style: object; lab
 }
 
 const styles = StyleSheet.create({
-  content:    { paddingHorizontal: Spacing.screen, paddingBottom: 120 },
-  separator:  { height: StyleSheet.hairlineWidth, backgroundColor: Colors.border, marginVertical: Spacing[6] },
-  entry:      { gap: Spacing[4] },
+  content:    { paddingBottom: 120 },
+  separator:  { height: StyleSheet.hairlineWidth, backgroundColor: Colors.border, marginVertical: Spacing[6], marginHorizontal: Spacing.screen },
+  entry:      { gap: Spacing[4], paddingHorizontal: Spacing.screen },
 
   byline:     { flexDirection: 'row', alignItems: 'center', gap: Spacing[3] },
   avatar:     { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
@@ -234,7 +242,8 @@ const styles = StyleSheet.create({
 
   frame:      { borderRadius: Radius.card, overflow: 'hidden', backgroundColor: Colors.stoneSoft },
   single:     { width: '100%' },
-  strip:      { gap: Spacing.gutter },
+  stripScroll:{ marginHorizontal: -Spacing.screen },
+  strip:      { gap: Spacing.gutter, paddingHorizontal: Spacing.screen },
   pieceInfo:  { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing[3], paddingTop: Spacing[2] },
   brand:      { ...Typography.label, color: Colors.accentBlue, flexShrink: 1 },
   price:      { ...Typography.price, color: Colors.textMuted },
