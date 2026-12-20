@@ -5,6 +5,27 @@ import { Profile } from '@/types';
 // RLS limits to the caller's own rows. Reports go through report_user(),
 // which snapshots the message server-side; clients can't read reports back.
 
+/** A failed DM write: Supabase's error code and message. */
+export type SendError = { code?: string; message: string };
+
+// SQLSTATE the content filter raises (migration 049). The database never
+// says which term matched, and the app doesn't keep its own copy of the
+// list: the server is the only judge.
+export const CONTENT_FILTER_CODE = 'TR001';
+
+/** Alert copy for a DM the server refused, by cause. */
+export function sendErrorAlert(error: SendError): { title: string; message: string } {
+  if (error.code === CONTENT_FILTER_CODE) {
+    return {
+      title:   'Message not sent',
+      message: 'It includes language that isn\'t allowed on Trove. Edit it and try again.',
+    };
+  }
+  // Most likely a block (migration 048) or no connection. Deliberately
+  // vague, so it doesn't tell someone they've been blocked.
+  return { title: 'Message not sent', message: 'You can\'t message this account right now.' };
+}
+
 export type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'other';
 
 export const REPORT_REASONS: { reason: ReportReason; label: string }[] = [

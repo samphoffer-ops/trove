@@ -12,6 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { ChevronLeftIcon, DotsIcon } from '@/components/Icons';
 import { useSafetyActions } from '@/components/useSafetyActions';
 import { notify } from '@/lib/alerts';
+import { sendErrorAlert } from '@/lib/moderation';
 import { ProductCard } from '@/components/ProductCard';
 import { Colors, Radius, Typography, Spacing, DisplayScaling } from '@/lib/theme';
 import { Share, Product } from '@/types';
@@ -86,8 +87,9 @@ export default function Conversation() {
     setSending(true);
     const error = await sendMessage(userId, reply.trim());
     if (error) {
-      // Keeps the draft. Most likely a block (migration 048) or no connection.
-      notify('Message not sent', 'You can\'t message this account right now.');
+      // Keeps the draft so the sender can edit it (content filter, 049).
+      const alert = sendErrorAlert(error);
+      notify(alert.title, alert.message);
       setSending(false);
       return;
     }

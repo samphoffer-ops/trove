@@ -68,3 +68,29 @@ update public.reports
 
 To close every open report against one account at once, use
 `where reported_user_id = '<user id>' and status = 'open'`.
+
+## Content filter
+
+Every DM is checked against a word and pattern list before it's stored (#97, migration
+`049_dm_content_filter.sql`). The check runs as database triggers on `shares` and
+`messages`, so a modified client can't skip it. It checks the message text and the
+shared product's name and brand.
+
+A message that matches is **rejected**. Nothing is stored or delivered. The sender sees
+"Message not sent: It includes language that isn't allowed on Trove. Edit it and try
+again." and keeps their draft. The alert never says which word matched.
+
+The list is the `content_filter_terms` table (Table Editor). It starts with slurs,
+threats and self-harm encouragement, and leaves everyday swearing alone.
+
+- **Add a word or phrase:** insert a row with `kind = 'word'`. It matches as a whole word,
+  ignoring case, with common endings (s, es, ed, er, ing). Common letter swaps are undone
+  first, so `n1gg3r` is caught.
+- **Add a pattern:** use `kind = 'pattern'` for a Postgres regular expression, for
+  spellings a word can't catch (for example spaced-out letters).
+- **Fix a false positive:** set `enabled = false` on the row. Known one: "fag" also
+  matches the British "fag end".
+- **Test before adding:** run `select public.content_filter_match('text to test');` in
+  the SQL editor. It returns the matching row, or nothing.
+
+Changes apply to the next message sent. No migration is needed.
