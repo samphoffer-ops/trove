@@ -1413,7 +1413,6 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
       return respond({ flagged: data ?? [] });
     }
 
-<<<<<<< HEAD
     // Scheduled refresh (#34, migration 053). pg_cron calls this every
     // minute while the day's run has brands left. Each call claims one
     // brand, answers 202 straight away, and refreshes it in the
@@ -1455,7 +1454,8 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
           .eq('run_id', latest.id).in('status', ['failed', 'timed_out']).order('domain')
         : { data: [] };
       return respond({ runs: runs ?? [], problems: problems ?? [] }, 200);
-=======
+    }
+
     // Dead-link check (#35, migration 054). pg_cron calls this every
     // minute. Claims a batch of products (one per brand), answers 202,
     // and checks their page and image links in the background.
@@ -1478,7 +1478,6 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
       if (body.wait) return respond({ claimed: products.length, ...await work }, 200);
       if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
       return respond({ claimed: products.length }, 202);
->>>>>>> 1e4d6a5 (Dead-link check: hide products whose page or image is dead (#35))
     }
 
     // Convenience action: re-scrape currently-approved brands.
