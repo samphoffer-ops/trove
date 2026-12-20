@@ -1033,6 +1033,37 @@ async function getSummary(admin: AdminClient) {
 }
 
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+type RefreshClaim = { run_id: number; brand_id: string; domain: string; attempt: number };
+
+// Refreshes one claimed brand and reports back, whatever happens. A worker
+// killed before it reports is caught by the claim's 10-minute lease.
+async function refreshClaimed(admin: AdminClient, claim: RefreshClaim) {
+  const finish = (status: 'done' | 'failed', r: { found?: number; written?: number; removed?: number; error?: string | null }) =>
+    admin.rpc('catalog_refresh_finish', {
+      p_run: claim.run_id, p_brand: claim.brand_id, p_status: status,
+      p_found: r.found ?? null, p_written: r.written ?? null, p_removed: r.removed ?? null, p_error: r.error ?? null,
+    });
+  try {
+    const { data: brand, error } = await admin.from('brands').select('*').eq('id', claim.brand_id).maybeSingle();
+    if (error || !brand) {
+      const message = error?.message ?? 'brand not found';
+      await finish('failed', { error: message });
+      return { status: 'failed', error: message };
+    }
+    const fx = await getUsdRates(admin);
+    const result: { count: number; written?: number; removed: number; error?: string } = await refreshBrand(admin, brand, fx);
+    const status = result.error ? 'failed' : 'done';
+    const { error: finishError } = await finish(status, { found: result.count, written: result.written, removed: result.removed, error: result.error });
+    if (finishError) console.error('[refresh_next] catalog_refresh_finish failed:', finishError.message);
+    return { status, ...result };
+  } catch (err) {
+    await finish('failed', { error: String(err) });
+    return { status: 'failed', error: String(err) };
+  }
+}
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -1362,6 +1393,49 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
         .not('problem', 'is', null).order('name');
       if (error) return respond({ error: error.message }, 500);
       return respond({ flagged: data ?? [] });
+    }
+
+    // Scheduled refresh (#34, migration 053). pg_cron calls this every
+    // minute while the day's run has brands left. Each call claims one
+    // brand, answers 202 straight away, and refreshes it in the
+    // background, so the caller (pg_net) never waits on a scrape.
+    // { "action": "refresh_next" }               — background
+    // { "action": "refresh_next", "wait": true }  — waits and returns the result
+    if (body.action === 'refresh_next') {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: claims, error } = await admin.rpc('catalog_refresh_claim');
+      if (error) return respond({ error: error.message }, 500);
+      const claim = (claims as RefreshClaim[] | null)?.[0];
+      if (!claim) return respond({ claimed: null }, 200);
+      const work = refreshClaimed(admin, claim);
+      if (body.wait) return respond({ claimed: claim, result: await work }, 200);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      return respond({ claimed: claim }, 202);
+    }
+
+    // Starts a run by hand (the GitHub workflow's manual trigger). Refused
+    // while a run is open, so it can't cut one short.
+    if (body.action === 'refresh_start') {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: open } = await admin.from('catalog_refresh_runs').select('id').eq('status', 'running').maybeSingle();
+      if (open) return respond({ error: `run ${open.id} is still open`, run_id: open.id }, 409);
+      const { data, error } = await admin.rpc('catalog_refresh_start', { p_trigger: 'manual' });
+      if (error) return respond({ error: error.message }, 500);
+      return respond({ run_id: data }, 200);
+    }
+
+    // The latest runs, and the brands that didn't refresh in the newest
+    // one. Read by the daily GitHub check.
+    if (body.action === 'refresh_status') {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: runs, error } = await admin.from('catalog_refresh_summary').select('*').limit(body.limit ?? 5);
+      if (error) return respond({ error: error.message }, 500);
+      const latest = runs?.[0];
+      const { data: problems } = latest
+        ? await admin.from('catalog_refresh_brands').select('domain, status, attempts, error')
+          .eq('run_id', latest.id).in('status', ['failed', 'timed_out']).order('domain')
+        : { data: [] };
+      return respond({ runs: runs ?? [], problems: problems ?? [] }, 200);
     }
 
     // Convenience action: re-scrape currently-approved brands.

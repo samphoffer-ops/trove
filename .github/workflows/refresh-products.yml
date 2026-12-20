@@ -1,125 +1,90 @@
-name: Daily product refresh
+name: Daily product refresh check
 
-# Runs every morning at 6:00 UTC (2 AM EST / 11 PM PST).
-# Re-scrapes all currently-approved brands and upserts their products —
-# catches new arrivals, price changes, and removed items.
-# Can also be triggered manually from the Actions tab.
+# The refresh itself no longer runs here (#34). pg_cron starts a run in the
+# database at 06:00 UTC and works through the approved brands one at a
+# time through catalog-intake's refresh_next (migration 053). Each brand's
+# result is logged in catalog_refresh_brands, and a run resumes where it
+# stopped if a call dies.
 #
-# One brand per call. Used to be batches of 5, which seemed reasonable
-# (Supabase Edge Functions have a ~150s idle timeout, and 5 domains
-# "should" fit) but didn't in practice: a real domain's full refresh --
-# live scrape, an Anthropic call for search keywords, a Voyage call for
-# embeddings, then one upsert per product -- routinely takes long enough
-# that 5 in one call blew past curl's 120s --max-time AND Supabase's own
-# ceiling. Confirmed in production: on one run, 200 of 201 batches came
-# back as a bare connection failure (HTTP 000000). The Edge Function
-# doesn't stop just because the client gave up, though -- it keeps
-# writing until IT gets killed, so a batch would complete some prefix of
-# its domains (or even just some prefix of one domain's products) and
-# lose the rest, silently, every single day. Confirmed case: a brand
-# whose live store has 18 products was stuck at 6 (all from one product
-# category) for over a week, re-touched (same 6 rows, fresh
-# last_seen_at) but never completed by the daily run. One domain per
-# call has no such cliff -- worst case, a single slow domain times out
-# and gets skipped for the day rather than silently eating its
-# batch-mates' turn too.
+# It moved because this workflow was unreliable as the scheduler: GitHub
+# started the 06:00 run 5 to 18 hours late, the whole catalog ran inside
+# one 4-hour job, and past the last brand each call came back 400, which
+# the loop treated as a failed batch rather than the end of the list, so
+# every run made another ~770 empty calls before stopping.
 #
-# Loops the offset until a batch comes back empty rather than a fixed
-# count -- this used to stop at offset 45 (50 brands) no matter how large
-# the approved catalog grew, so any brand past the first 50 (by creation
-# order) never got refreshed again after its initial approval, ever.
+# What's left here is the alert. A red run is what gets GitHub to email
+# Sam, so this fails when:
+#   * the newest run didn't start in the last 26 hours, or is still open
+#     6 hours after it started,
+#   * any brand in it failed or timed out, or
+#   * brand_coverage flags an approved brand (migration 025).
 #
-# A curl failure/timeout on one batch (a slow-scraping brand, a transient
-# network blip) must NOT be treated the same as a genuine empty batch --
-# first attempt at this fix did exactly that (curl failure fell back to
-# a fake "results":[] and the loop read that as "reached the end of the
-# list"), which silently stopped the very first run after batch one,
-# having refreshed nothing. Only a real HTTP 200 with an actually-empty
-# results array means "done"; anything else just skips that batch and
-# moves on to the next offset.
-#
-# GitHub Actions runs `run:` steps as `bash -e` -- any unguarded command
-# returning non-zero kills the whole job immediately. Second attempt at
-# this fix still had one: `cat file 2>/dev/null` on a batch that timed
-# out before curl ever wrote the output file returns exit 1 (redirecting
-# stderr hides the message, not the exit code), which aborted the entire
-# run on the very first slow batch -- before the skip-and-continue logic
-# below ever got a chance to run. Confirmed happening on the first real
-# workflow_dispatch of this "fixed" version. Every command that can
-# legitimately fail without that meaning the run should stop now has an
-# explicit `|| true`.
+# Run it by hand with "start a run" ticked to begin a refresh now (refused
+# while a run is open).
 
 on:
   schedule:
-    - cron: '0 6 * * *'
+    - cron: '0 13 * * *'
   workflow_dispatch:
+    inputs:
+      start_run:
+        description: 'Start a refresh run now instead of checking'
+        type: boolean
+        default: false
 
 env:
   SUPABASE_URL: https://xxyserlkigllpmtxzlsa.supabase.co
   SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4eXNlcmxraWdsbHBtdHh6bHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MjQ2NzEsImV4cCI6MjA5NzIwMDY3MX0.69xsoMopJi39sCbHmQZC3I-AeZiP-aKg9KQns4CS6uk
 
 jobs:
-  refresh:
+  start:
+    if: github.event_name == 'workflow_dispatch' && inputs.start_run
     runs-on: ubuntu-latest
     steps:
-      - name: Refresh brands one at a time
+      - name: Start a refresh run
         run: |
-          TOTAL=0
-          OFFSET=0
-          EMPTY_STREAK=0
-          # Safety cap so a genuine bug can't spin this forever -- not a
-          # real ceiling on catalog size at today's scale (178 approved),
-          # just a backstop. One brand per batch now, so this needs to be
-          # ~5x the old cap to cover the same catalog size.
-          for i in $(seq 1 1000); do
-            echo "Batch offset=$OFFSET"
-            HTTP_CODE=$(curl -s -o /tmp/batch_result.json -w "%{http_code}" -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
-              -H "apikey: $SUPABASE_ANON_KEY" \
-              -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-              -H "Content-Type: application/json" \
-              -d "{\"action\": \"refresh_all\", \"refresh_offset\": $OFFSET, \"refresh_limit\": 1}" \
-              --max-time 120 || echo "000")
-            cat /tmp/batch_result.json 2>/dev/null || true
-            echo ""
+          curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{"action":"refresh_start"}' \
+            --max-time 60 -o start.json || true
+          cat start.json 2>/dev/null || true; echo
+          jq -e '.run_id and (.error | not)' start.json > /dev/null
 
-            if [ "$HTTP_CODE" != "200" ]; then
-              echo "  → request failed (HTTP $HTTP_CODE) -- skipping this batch, continuing"
-              OFFSET=$((OFFSET + 1))
-              sleep 5
-              continue
-            fi
-
-            COUNT=$(jq '.results | length' /tmp/batch_result.json 2>/dev/null || echo "")
-            if [ -z "$COUNT" ]; then
-              echo "  → couldn't parse response -- skipping this batch, continuing"
-              OFFSET=$((OFFSET + 1))
-              sleep 5
-              continue
-            fi
-
-            echo "  → $COUNT brands in this batch"
-            TOTAL=$((TOTAL + COUNT))
-            if [ "$COUNT" = "0" ]; then
-              # Two genuinely-empty successful responses in a row means we've
-              # actually reached the end -- one alone could just be an odd
-              # gap (e.g. a brand row that got deleted between calls).
-              EMPTY_STREAK=$((EMPTY_STREAK + 1))
-              if [ "$EMPTY_STREAK" -ge 2 ]; then
-                break
-              fi
-            else
-              EMPTY_STREAK=0
-            fi
-            OFFSET=$((OFFSET + 1))
-            sleep 5
-          done
-          echo ""
-          echo "Total brands refreshed: $TOTAL"
+  check:
+    if: github.event_name == 'schedule' || !inputs.start_run
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the latest refresh run
+        run: |
+          curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{"action":"refresh_status"}' \
+            --max-time 60 -o status.json || true
+          if ! jq -e '.runs' status.json > /dev/null 2>&1; then
+            echo "Refresh status failed:"; cat status.json 2>/dev/null || true
+            exit 1
+          fi
+          jq -r '.runs[] | "run \(.id) \(.status) started \(.started_at) · \(.done)/\(.brands_total) done, \(.failed) failed, \(.timed_out) timed out, \(.remaining) left · \(.products_written) written, \(.products_removed) removed"' status.json
+          LATEST=$(jq -c '.runs[0] // empty' status.json)
+          if [ -z "$LATEST" ]; then echo "No refresh run has ever started."; exit 1; fi
+          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$(echo "$LATEST" | jq -r .started_at)" +%s) ) / 3600 ))
+          FAIL=0
+          if [ "$AGE_H" -ge 26 ]; then
+            echo "The newest run started ${AGE_H}h ago: the 06:00 UTC schedule didn't fire."; FAIL=1
+          fi
+          if [ "$(echo "$LATEST" | jq -r .status)" = "running" ] && [ "$AGE_H" -ge 6 ]; then
+            echo "The newest run is still open after ${AGE_H}h."; FAIL=1
+          fi
+          COUNT=$(jq '.problems | length' status.json)
+          if [ "$COUNT" != "0" ]; then
+            echo "$COUNT brand(s) didn't refresh in the newest run:"
+            jq -r '.problems[] | "  \(.domain): \(.status) — \(.error // "")"' status.json
+            FAIL=1
+          fi
+          exit $FAIL
 
       # The catch for approved brands that are scrapeable but whose products
-      # aren't making it in (see brand_coverage, migration 025). Runs after
-      # the refresh so it judges today's scrape, and fails the job when
-      # anything is flagged — a red run is what gets GitHub to email Sam.
+      # aren't making it in (see brand_coverage, migration 025).
       - name: Check catalog coverage
         if: always()
         run: |
