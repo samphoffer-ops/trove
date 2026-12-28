@@ -119,10 +119,15 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
 
   useEffect(() => {
     if (!user || !product || soldOut) return;
+    // Fire-and-forget, but it must be .then'd: a supabase-js builder only
+    // sends its request once awaited or then'd (#215). ignoreDuplicates
+    // because RLS allows insert but not update on this table.
     supabase.from('product_views').upsert(
       { user_id: user.id, product_id: product.id },
       { onConflict: 'user_id,product_id', ignoreDuplicates: true },
-    );
+    ).then(({ error }) => {
+      if (error && __DEV__) console.warn('[product_views] not recorded:', error.message);
+    });
   }, [user, product?.id, soldOut]);
 
   // Run the entrance once the hero's target position is known.
