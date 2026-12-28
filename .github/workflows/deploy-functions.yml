@@ -40,6 +40,14 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Price-drop alerts (#104). Called daily by pg_cron with the anon key
+      # (migration 059); it only sends what the database says is due.
+      - name: Deploy price-drop-alerts
+        run: supabase functions deploy price-drop-alerts --project-ref xxyserlkigllpmtxzlsa --use-api --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # Push notifications (#102). JWT check stays on, and the function
       # itself only accepts the service role key: the app never calls it.
       - name: Deploy send-push
