@@ -13,6 +13,7 @@ import { ChevronLeftIcon, DotsIcon } from '@/components/Icons';
 import { useSafetyActions } from '@/components/useSafetyActions';
 import { notify } from '@/lib/alerts';
 import { sendErrorAlert } from '@/lib/moderation';
+import { offerPush, suppressForegroundPush } from '@/lib/push';
 import { ProductCard } from '@/components/ProductCard';
 import { Colors, Radius, Typography, Spacing, DisplayScaling } from '@/lib/theme';
 import { Share, Product } from '@/types';
@@ -82,6 +83,19 @@ export default function Conversation() {
 
   useEffect(() => { load(); }, [user, userId]);
 
+  // A push from the person on screen (#103) doesn't banner over their own
+  // thread: the thread reloads to show the new message instead.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (!userId) return;
+    return suppressForegroundPush(data => {
+      if (data.type !== 'messages' || data.sender_id !== userId) return false;
+      void loadRef.current();
+      return true;
+    });
+  }, [userId]);
+
   async function handleSend() {
     if (!reply.trim() || !userId || sending) return;
     setSending(true);
@@ -96,6 +110,9 @@ export default function Conversation() {
     setReply('');
     await load();
     setSending(false);
+    // Having just written to someone is when hearing back matters: explain
+    // notifications if iOS hasn't asked yet (src/lib/push.ts decides).
+    void offerPush('message');
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   }
 

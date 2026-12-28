@@ -9,10 +9,11 @@
 // only while iOS hasn't asked yet, at most twice, and a week apart.
 // Settings → Notifications can always turn them on.
 //
+// DMs and followers (#103): database triggers queue the pushes (migration
+// 058). The thread screen calls offerPush('message') after a send and
+// suppressForegroundPush() for its own sender.
+//
 // Hooks for later issues:
-//   * #103 (DMs, followers): call offerPush('message') after someone sends
-//     their first message, and suppressForegroundPush() on a thread screen so
-//     its own messages don't banner over it.
 //   * #104 (price drops): offerPush('price_watch') where it fits; sending
 //     uses sendPush() from supabase/functions/_shared/push.ts.
 import { useEffect, useState } from 'react';
