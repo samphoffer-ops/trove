@@ -157,3 +157,88 @@ export function supabasePushDeps(admin: Admin, expoAccessToken?: string): PushDe
     },
   };
 }
+
+// ---------------------------------------------------------------- outbox (#103)
+//
+// Database triggers (migration 058) queue pushes in push_outbox; draining
+// sends them. Each row is one push to one user.
+
+export interface OutboxRow {
+  id: number;
+  user_id: string;
+  type: PushType;
+  title: string;
+  body: string;
+  url: string | null;
+  data: Record<string, unknown> | null;
+}
+
+export interface OutboxDeps {
+  claim(limit: number): Promise<OutboxRow[]>;
+  finish(ids: number[], error: string | null): Promise<void>;
+}
+
+export interface DrainResult { rows: number; sent: number; failed: number; skipped: number }
+
+const DRAIN_BATCH = 50;
+const DRAIN_PARALLEL = 10;
+
+/** Sends one claimed batch. Rows that fail are left for a retry. */
+export async function drainOnce(outbox: OutboxDeps, push: PushDeps): Promise<DrainResult & { more: boolean }> {
+  const rows = await outbox.claim(DRAIN_BATCH);
+  const total: DrainResult = { rows: rows.length, sent: 0, failed: 0, skipped: 0 };
+
+  for (let i = 0; i < rows.length; i += DRAIN_PARALLEL) {
+    await Promise.all(rows.slice(i, i + DRAIN_PARALLEL).map(async (row) => {
+      try {
+        const r = await sendPush(push, {
+          userIds: [row.user_id],
+          type: row.type,
+          title: row.title,
+          body: row.body,
+          url: row.url ?? undefined,
+          data: row.data ?? undefined,
+        });
+        total.sent += r.sent;
+        // Every device failed (Expo down, say): try the row again later. No
+        // devices, or the type switched off, counts as done.
+        if (r.sent === 0 && r.failed > 0) {
+          total.failed++;
+          await outbox.finish([row.id], `expo: ${r.failed} failed`);
+        } else {
+          if (r.sent === 0) total.skipped++;
+          await outbox.finish([row.id], null);
+        }
+      } catch (e) {
+        total.failed++;
+        await outbox.finish([row.id], e instanceof Error ? e.message : String(e)).catch(() => {});
+      }
+    }));
+  }
+  return { ...total, more: rows.length === DRAIN_BATCH };
+}
+
+/** Drains until the outbox is empty or the time budget runs out. */
+export async function drainOutbox(outbox: OutboxDeps, push: PushDeps, budgetMs = 20_000): Promise<DrainResult> {
+  const start = Date.now();
+  const total: DrainResult = { rows: 0, sent: 0, failed: 0, skipped: 0 };
+  while (true) {
+    const r = await drainOnce(outbox, push);
+    total.rows += r.rows; total.sent += r.sent; total.failed += r.failed; total.skipped += r.skipped;
+    if (!r.more || Date.now() - start > budgetMs) return total;
+  }
+}
+
+export function supabaseOutboxDeps(admin: Admin): OutboxDeps {
+  return {
+    async claim(limit) {
+      const { data, error } = await admin.rpc('push_outbox_claim', { p_limit: limit });
+      if (error) throw error;
+      return (data ?? []) as OutboxRow[];
+    },
+    async finish(ids, err) {
+      const { error } = await admin.rpc('push_outbox_finish', { p_ids: ids, p_error: err });
+      if (error) throw error;
+    },
+  };
+}

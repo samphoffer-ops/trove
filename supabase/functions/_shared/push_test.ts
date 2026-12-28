@@ -1,6 +1,8 @@
 // deno test supabase/functions/_shared/
 import { assertEquals } from 'jsr:@std/assert@1';
-import { ExpoMessage, ExpoTicket, PushDeps, sendPush, validatePushRequest } from './push.ts';
+import {
+  drainOutbox, ExpoMessage, ExpoTicket, OutboxDeps, OutboxRow, PushDeps, sendPush, validatePushRequest,
+} from './push.ts';
 
 function fakeDeps(tokens: string[], ticketFor: (to: string) => ExpoTicket) {
   const posted: ExpoMessage[][] = [];
@@ -69,4 +71,50 @@ Deno.test('send: nobody opted in sends nothing', async () => {
   const { deps, posted } = fakeDeps([], () => ({ status: 'ok', id: 'x' }));
   assertEquals(await sendPush(deps, REQ), { sent: 0, failed: 0, removedTokens: 0 });
   assertEquals(posted.length, 0);
+});
+
+// ---------------------------------------------------------------- outbox
+
+function fakeOutbox(rows: OutboxRow[]) {
+  const pending = [...rows];
+  const finished: { id: number; error: string | null }[] = [];
+  const deps: OutboxDeps = {
+    claim: async (limit) => pending.splice(0, limit),
+    finish: async (ids, error) => { ids.forEach(id => finished.push({ id, error })); },
+  };
+  return { deps, finished };
+}
+
+const row = (id: number, user = `u${id}`): OutboxRow => ({
+  id, user_id: user, type: 'messages', title: 'Ada', body: 'hi', url: '/inbox/a', data: { sender_id: 'a' },
+});
+
+Deno.test('drain: sends each row and marks it done', async () => {
+  const { deps: push, posted } = fakeDeps(['ExponentPushToken[a]'], () => ({ status: 'ok', id: 'x' }));
+  const { deps, finished } = fakeOutbox([row(1), row(2)]);
+  const r = await drainOutbox(deps, push);
+  assertEquals(r, { rows: 2, sent: 2, failed: 0, skipped: 0 });
+  assertEquals(finished, [{ id: 1, error: null }, { id: 2, error: null }]);
+  assertEquals(posted[0][0].data, { sender_id: 'a', type: 'messages', url: '/inbox/a' });
+});
+
+Deno.test('drain: a user with no devices counts as done, not failed', async () => {
+  const { deps: push } = fakeDeps([], () => ({ status: 'ok', id: 'x' }));
+  const { deps, finished } = fakeOutbox([row(1)]);
+  assertEquals((await drainOutbox(deps, push)).skipped, 1);
+  assertEquals(finished, [{ id: 1, error: null }]);
+});
+
+Deno.test('drain: an Expo failure leaves the row for a retry', async () => {
+  const { deps: push } = fakeDeps(['ExponentPushToken[a]'], () => ({ status: 'error', message: 'rate' }));
+  const { deps, finished } = fakeOutbox([row(1)]);
+  assertEquals((await drainOutbox(deps, push)).failed, 1);
+  assertEquals(finished[0].error, 'expo: 1 failed');
+});
+
+Deno.test('drain: keeps claiming until the outbox is empty', async () => {
+  const { deps: push } = fakeDeps(['ExponentPushToken[a]'], () => ({ status: 'ok', id: 'x' }));
+  const { deps, finished } = fakeOutbox(Array.from({ length: 120 }, (_, i) => row(i + 1)));
+  assertEquals((await drainOutbox(deps, push)).rows, 120);
+  assertEquals(finished.length, 120);
 });
