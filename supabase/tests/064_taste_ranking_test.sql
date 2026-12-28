@@ -104,22 +104,33 @@ begin
   perform tr.ok('never-show category is gone (' || home || ')', home = 0);
   perform tr.ok('not-for-me products are gone (' || ni || ')', ni = 0);
   perform tr.ok('top 100 mostly matches taste (' || style1 || '/100 style 1)', style1 >= 75);
-  perform tr.ok('unembedded products are a small share (' || noemb || '/500)', noemb <= 40);
+  select count(*) into noemb from (select f.id from (select id from feed_a limit 50) f
+    join public.products p on p.id = f.id where p.embedding is null) x;
+  perform tr.ok('few unembedded products near the top (' || noemb || '/50)', noemb <= 8);
   perform tr.ok('big brand does not flood the top 100 (' || brand1 || ')', brand1 <= 15);
   perform tr.ok('no brand over 15 of the top 100 (' || maxbrand || ')', maxbrand <= 15);
 end $$;
 
 -- Pools: about 80/10/10 in the first 500.
 do $$
-declare t int; a int; w int; i record;
+declare t int; a int; w int; maxtaste int; i record;
 begin
   select * into i from public.rank_inputs_for_user('00000000-0000-0000-0000-0000000000a1');
+  create temp table core_a as
+  select f.*, p.brand_id from public.rank_feed_core(i.taste, i.negative, i.excluded_brand_ids, i.soft_brands, i.never_categories,
+    i.never_styles, i.excluded_ids, i.tag_categories, i.tag_styles, i.tag_brands, 500) f
+  join public.products p on p.id = f.id;
   select count(*) filter (where pool = 'taste'), count(*) filter (where pool = 'adjacent'), count(*) filter (where pool = 'wildcard')
-    into t, a, w
-  from public.rank_feed_core(i.taste, i.negative, i.excluded_brand_ids, i.soft_brands, i.never_categories,
-    i.never_styles, i.excluded_ids, i.tag_categories, i.tag_styles, i.tag_brands, 500);
-  perform tr.ok('pool shares ~80/10/10 (' || t || '/' || a || '/' || w || ')',
-    t between 370 and 430 and a between 30 and 70 and w between 30 and 70);
+    into t, a, w from core_a;
+  select max(n) into maxtaste from (select count(*) n from core_a where pool = 'taste' group by brand_id) x;
+  -- 18 eligible men's/unisex brands × 12 caps the taste pool here; with
+  -- ~230 brands in production it fills its 400.
+  perform tr.ok('pools: taste first, ~10% each explore (' || t || '/' || a || '/' || w || ')',
+    t >= 200 and a >= 30 and w >= 30 and t + a + w = 500);
+  perform tr.ok('at most 12 per brand in the taste pool (' || maxtaste || ')', maxtaste <= 12);
+  perform tr.ok('unembedded products only come in as wildcards',
+    not exists (select 1 from core_a c join public.products p on p.id = c.id
+                where p.embedding is null and c.pool <> 'wildcard'));
   perform tr.ok('twice-dismissed brand is excluded at brand level',
     (select id from public.brands where name = 'Trb 7') = any(i.excluded_brand_ids));
   perform tr.ok('once-dismissed brand is soft', i.soft_brands = '{Trb 8}');

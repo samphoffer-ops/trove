@@ -10,7 +10,8 @@
 --    weight exp(score/4), where a great and a poor match differed by about
 --    0.1–0.3, so taste moved the odds by 3–8%. Now the feed is built from
 --    three pools, merged in fixed shares:
---      • taste (80%):    the ~500 products nearest the taste vector
+--      • taste (80%):    the products nearest the taste vector, at most
+--                        12 per brand (from the nearest 1,000)
 --      • adjacent (10%): the best-matching quarter of a brand-balanced
 --                        random sample: near the taste, not the nearest
 --      • wildcard (10%): the rest of that sample
@@ -144,9 +145,12 @@ declare
   v_pos     bit(1024);
   v_neg     bit(1024);
   v_nearest text[];
-  -- Taste pool. 80% of 500 is 400; the rest is headroom for not-for-me
-  -- products and the brand damping below.
-  c_nearest   constant int := 500;
+  -- Taste pool: the nearest 1,000, at most c_brand_cap per brand. Text
+  -- embeddings include the brand name, so a few brands crowd the nearest
+  -- set; without the cap one brand took 56-101 of the 500 in the offline
+  -- eval. 80% of 500 is 400 taste slots, so ≥34 brands fill them.
+  c_nearest   constant int := 1000;
+  c_brand_cap constant int := 12;
   v_per_brand int;
 begin
   if p_taste is not null then
@@ -189,9 +193,15 @@ begin
 
   return query
   with raw as (
-    select pr.id, pr.brand_id, pr.brand, pr.category, pr.styles, pr.embedding_bq, true as near
-    from public.products pr
-    where pr.id = any(coalesce(v_nearest, '{}'::text[])) and pr.status = 'active'
+    select nb.id, nb.brand_id, nb.brand, nb.category, nb.styles, nb.embedding_bq, true as near
+    from (
+      select pr.id, pr.brand_id, pr.brand, pr.category, pr.styles, pr.embedding_bq,
+        row_number() over (partition by pr.brand_id order by pr.embedding_bq <~> v_pos) as brand_rank
+      from public.products pr
+      where pr.id = any(coalesce(v_nearest, '{}'::text[])) and pr.status = 'active'
+        and not coalesce(pr.id = any(p_excluded_ids), false)
+    ) nb
+    where nb.brand_rank <= c_brand_cap
     union all
     select s.id, s.brand_id, s.brand, s.category, s.styles, s.embedding_bq, false
     from public.sample_products_by_brand(v_per_brand, p_excluded_brand_ids) s
