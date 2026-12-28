@@ -146,7 +146,7 @@ Sign in with Apple comes before or after these steps, never in the middle. The r
 
 - A full-width image carousel, entered with the shared-element transition.
 - Brand, product name, and price.
-- ~~One line on why it's in your edit, drawn from the taste profile or the brand brief.~~ Removed by Sam on 2026-11-14: no reason or provenance line on any product listing (detail, cards, bentos, boards).
+- ~~One line on why it's in your edit, drawn from the taste profile or the brand brief.~~ Removed by Sam on 2026-11-14: no reason or provenance line on any product listing (detail, cards, bentos, boards). The one exception is a note a person writes on a piece in their own Board (see Boards). It appears only on that Board.
 - A bottom-anchored chartreuse "Shop at [Brand]" button that opens the outbound link through the single redirect endpoint.
 - Save to Board in the header; it opens a bottom sheet.
 
@@ -154,14 +154,16 @@ Sign in with Apple comes before or after these steps, never in the middle. The r
 
 ### Boards
 
-**Job:** let people express taste and come back to it.
+**Job:** let people express taste, come back to it, and share it.
 
 - A Boards index where each cover is built automatically from the first four saves, in a bento layout.
-- Board detail is a tight grid of saved products.
-- Create, rename, delete, and reorder boards.
-- Share a Board through the native share sheet as a generated image card.
+- Board detail reads like a magazine page, not a save folder. The Board's name is set in Young Serif at display scale. One lead image clearly dominates. The owner's name sits quietly below the title. After that, an asymmetric rhythm of piece sizes repeats at any Board size. Product images are never cropped in the body, though the cover and lead may crop. The owner chooses the lead piece and the order of pieces.
+- Each saved piece can carry one optional note from its owner, up to 140 characters. It sits with the piece as quiet text, like a caption someone wrote. It has no quote marks, avatar or timestamp. A note appears only on that Board, never in the feed, following feed, search, product detail or notifications. Trove itself never writes reason or provenance lines.
+- Create, rename, delete and reorder boards.
+- Share a Board through the native share sheet as a public web link on shoptrove.app. The page shows the whole Board with no sign-in wall. A Board gets a link only when its owner taps Share. The owner can stop sharing, and private Boards have no link.
+- No likes, followers, saves or view counts on Boards, in the app or on the web.
 
-**Done when:** all board actions persist, and the shared image card renders correctly in Messages and Instagram Stories.
+**Done when:** all board actions persist, notes persist and pass the content filter, and a shared link previews correctly in Messages and opens the whole Board for someone without the app.
 
 ### Header and navigation
 
@@ -175,6 +177,8 @@ Sign in with Apple comes before or after these steps, never in the middle. The r
 - "More like this" (needs image embeddings)
 - Price-drop alerts and push notifications
 - Collage view for Boards
+- Board collaborators
+- A generated Board image card for Instagram Stories (#68)
 - Search and natural-language search
 - DMs, following, social feeds
 - Dark mode
