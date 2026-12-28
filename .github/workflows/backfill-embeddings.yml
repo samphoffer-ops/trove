@@ -1,0 +1,75 @@
+name: Backfill product embeddings
+
+# Embeds active products that have no embedding yet (#216): the backlog
+# from full-catalog intake, then whatever each day's refresh adds. Calls
+# catalog-intake's backfill_embeddings one page at a time (300 products,
+# one Voyage request, then writes of 50 rows), walking the queue by id.
+#
+# Pacing protects the database, not Voyage: every embedded row is an
+# insert into two HNSW indexes. After each page the loop waits at least as
+# long as that page's writes took (`write_ms`), so writes use at most about
+# half the time, and if writes slow down the loop slows with them. Small
+# compute ran at 100% CPU once before; this keeps well clear of that.
+# Voyage's paid tier (2,000 requests a minute) is nowhere near reached at
+# one request every several seconds.
+#
+# Three failed calls in a row end the run; the next run starts again.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to run (minutes, max 13 on schedule)
+        default: '13'
+
+concurrency:
+  group: backfill-embeddings
+  cancel-in-progress: false
+
+env:
+  SUPABASE_URL: https://xxyserlkigllpmtxzlsa.supabase.co
+  SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4eXNlcmxraWdsbHBtdHh6bHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MjQ2NzEsImV4cCI6MjA5NzIwMDY3MX0.69xsoMopJi39sCbHmQZC3I-AeZiP-aKg9KQns4CS6uk
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Backfill embeddings
+        env:
+          MINUTES: ${{ inputs.minutes || '13' }}
+        run: |
+          call() {
+            curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -H "Content-Type: application/json" -d "$1" --max-time 140
+          }
+          echo "before: $(call '{"action":"embedding_coverage"}')"
+          END=$(( $(date +%s) + MINUTES * 60 ))
+          FAILS=0
+          AFTER=""
+          TOTAL=0
+          while [ "$(date +%s)" -lt "$END" ]; do
+            OUT=$(call "{\"action\":\"backfill_embeddings\",\"limit\":300,\"after\":\"$AFTER\"}")
+            echo "$OUT"
+            if echo "$OUT" | grep -q '"embedded"' && ! echo "$OUT" | grep -q '"error"'; then
+              FAILS=0
+              TOTAL=$(( TOTAL + $(echo "$OUT" | jq -r '.embedded') ))
+              NEXT=$(echo "$OUT" | jq -r '.next')
+              [ "$NEXT" = "null" ] && { echo "reached the end of the queue"; break; }
+              AFTER="$NEXT"
+              WRITE_MS=$(echo "$OUT" | jq -r '.write_ms // 0')
+              sleep $(( WRITE_MS / 1000 + 2 ))
+            else
+              FAILS=$((FAILS + 1))
+              # An error response says where to resume; keep the cursor otherwise.
+              RESUME=$(echo "$OUT" | jq -r '.next // empty' 2>/dev/null || true)
+              [ -n "$RESUME" ] && AFTER="$RESUME"
+              [ "$FAILS" -ge 3 ] && { echo "three failures in a row, stopping"; break; }
+              sleep 30
+            fi
+          done
+          echo "embedded this run: $TOTAL, last id: $AFTER"
+          echo "after: $(call '{"action":"embedding_coverage"}')"

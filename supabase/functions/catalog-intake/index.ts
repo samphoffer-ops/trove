@@ -854,29 +854,51 @@ Respond with ONLY a JSON object, no other text:
 // category/style tags. voyage-4-lite, 1024 dimensions — must match the
 // `vector(1024)` column in migration 010 exactly, or inserts fail.
 //
-// Batched (one call covers up to ~20 products) rather than one call per
-// product — Voyage's free tier rate limit is low enough that the original
-// one-request-per-product version got ~98% rate-limited on its first real
-// run (3 of 200 succeeded). Voyage's API accepts `input` as an array, so
-// this is a real fix, not a band-aid delay — fewer requests outright,
-// not just slower ones.
-async function generateEmbeddings(voyageKey: string, texts: string[]): Promise<(number[] | null)[]> {
-  try {
-    const res = await fetchWithTimeout('https://api.voyageai.com/v1/embeddings', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'Authorization': `Bearer ${voyageKey}` },
-      body: JSON.stringify({ input: texts, model: 'voyage-4-lite', input_type: 'document' }),
-    });
-    if (!res.ok) return texts.map(() => null);
+// One request embeds a whole page (up to 1,000 texts / 120k tokens on
+// Voyage's paid tier). The free tier (3 requests and 10k tokens a minute)
+// is what stalled the first backfill at 23% (#216): with 20 texts a call
+// every 500 ms, most calls came back 429 and counted as failures.
+// A 429 or 5xx is retried with backoff; anything else is an error the
+// caller reports. Returns the vectors in input order (null where Voyage
+// left one out) and the tokens Voyage billed.
+const VOYAGE_TIMEOUT_MS = 60_000;
+async function generateEmbeddings(voyageKey: string, texts: string[]): Promise<{ embeddings: (number[] | null)[]; tokens: number }> {
+  let lastError = '';
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) await sleep(2000 * 2 ** (attempt - 1));
+    let res: Response;
+    try {
+      res = await fetch('https://api.voyageai.com/v1/embeddings', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'Authorization': `Bearer ${voyageKey}` },
+        body: JSON.stringify({ input: texts, model: 'voyage-4-lite', input_type: 'document' }),
+        signal: AbortSignal.timeout(VOYAGE_TIMEOUT_MS),
+      });
+    } catch (e) {
+      lastError = `Voyage fetch: ${e instanceof Error ? e.message : String(e)}`;
+      continue;
+    }
+    if (res.status === 429 || res.status >= 500) {
+      lastError = `Voyage ${res.status}: ${(await res.text()).slice(0, 200)}`;
+      continue;
+    }
+    if (!res.ok) throw new Error(`Voyage ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const data = await res.json();
     const embeddings: (number[] | null)[] = texts.map(() => null);
     for (const item of data.data ?? []) {
       if (typeof item.index === 'number') embeddings[item.index] = item.embedding ?? null;
     }
-    return embeddings;
-  } catch {
-    return texts.map(() => null);
+    return { embeddings, tokens: Number(data.usage?.total_tokens) || 0 };
   }
+  throw new Error(lastError || 'Voyage failed');
+}
+
+// The text a product is embedded from. Unchanged from the first backfill so
+// new vectors sit on the same map as the 27k already stored; the cap only
+// bounds request size for a pathological scraped description (Voyage would
+// truncate it at its 32k-token context anyway).
+function embeddingText(r: { brand: string; name: string; description: string | null }) {
+  return `${r.brand} ${r.name} ${r.description ?? ''}`.trim().slice(0, 32_000);
 }
 
 // Search keywords a shopper might actually type — distinct from category/
@@ -1224,48 +1246,98 @@ Deno.serve(async (req) => {
       return respond({ updated, removed }, 200);
     }
 
-    // One-off backfill: embeds every product that doesn't have one yet —
-    // everything scraped before VOYAGE_API_KEY existed, or scraped while it
-    // was temporarily unset. No re-scraping needed, just embeds the text
-    // already stored on each row.
+    // Embeds active products that don't have an embedding yet (#216): new
+    // intake (which leaves embedding empty) and the backlog. One page per
+    // call, walked forward by id like backfill_blurhash: pass the response's
+    // `next` as `after`, and start again without it once `next` is null.
+    // Rows come from products_embedding_todo_idx (migration 062), so finding
+    // them costs nothing however far the backfill has got.
+    //
+    // A page is one Voyage request (at most `limit` texts and ~100k tokens,
+    // under the paid tier's 1,000 / 120k per request), then writes of
+    // EMBED_WRITE_CHUNK rows through set_product_embeddings. Every written
+    // row is inserted into two HNSW indexes (halfvec and embedding_bq),
+    // which is the expensive part for the database, so chunks stay small and
+    // the caller paces the calls (see backfill-embeddings.yml). `write_ms`
+    // in the response is the database's share, to watch for slowdowns.
+    // { "action": "backfill_embeddings", "limit": 300, "after": "<id>" }
     if (body.action === 'backfill_embeddings') {
       const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
       const voyageKey = Deno.env.get('VOYAGE_API_KEY');
       if (!voyageKey) {
         return respond({ error: 'VOYAGE_API_KEY secret not configured' }, 500);
       }
+      const limit = Math.min(Math.max(Number(body.limit) || 300, 1), 1000);
+      const TOKEN_BUDGET = 100_000; // estimated at 3 characters a token, which over-counts English
+      const EMBED_WRITE_CHUNK = 50;
+
+      let query = admin
+        .from('products').select('id, brand, name, description')
+        .is('embedding', null).eq('status', 'active');
+      if (typeof body.after === 'string' && body.after) query = query.gt('id', body.after);
+      const { data: rows, error } = await query.order('id').limit(limit);
+      if (error) return respond({ error: error.message }, 500);
+      if (!rows || rows.length === 0) return respond({ embedded: 0, failed: 0, tokens: 0, next: null }, 200);
+
+      // Fill the page up to the token budget; the rest waits for the next call.
+      const page: typeof rows = [];
+      const texts: string[] = [];
+      let estimated = 0;
+      for (const r of rows) {
+        const text = embeddingText(r);
+        const cost = Math.ceil(text.length / 3) + 1;
+        if (page.length > 0 && estimated + cost > TOKEN_BUDGET) break;
+        page.push(r);
+        texts.push(text);
+        estimated += cost;
+      }
+
+      const t0 = Date.now();
+      let result: Awaited<ReturnType<typeof generateEmbeddings>>;
+      try {
+        result = await generateEmbeddings(voyageKey, texts);
+      } catch (e) {
+        // Cursor doesn't move: the caller retries this page.
+        return respond({ error: e instanceof Error ? e.message : String(e), next: body.after ?? '' }, 502);
+      }
+      const voyageMs = Date.now() - t0;
+
       let embedded = 0;
       let failed = 0;
-      const pageSize = 200;
-      const batchSize = 20;
-      while (true) {
-        const { data: rows } = await admin
-          .from('products').select('id, brand, name, description')
-          .is('embedding', null)
-          .range(0, pageSize - 1);
-        if (!rows || rows.length === 0) break;
-        for (let i = 0; i < rows.length; i += batchSize) {
-          const batch = rows.slice(i, i + batchSize);
-          const embeddings = await generateEmbeddings(voyageKey, batch.map(r => `${r.brand} ${r.name} ${r.description ?? ''}`.trim()));
-          for (let j = 0; j < batch.length; j++) {
-            const embedding = embeddings[j];
-            if (embedding) {
-              await admin.from('products').update({ embedding: JSON.stringify(embedding) }).eq('id', batch[j].id);
-              embedded++;
-            } else {
-              failed++;
-              // Stop retrying this exact row forever on a hard failure — mark it
-              // attempted by giving it a zero vector isn't right either, so just
-              // count it and move on; next backfill run will retry it naturally
-              // since embedding is still null.
-            }
-          }
-          await sleep(500); // pace between batched Voyage calls, not just between rows
+      const t1 = Date.now();
+      for (let i = 0; i < page.length; i += EMBED_WRITE_CHUNK) {
+        const ids: string[] = [];
+        const vectors: string[] = [];
+        for (let j = i; j < Math.min(i + EMBED_WRITE_CHUNK, page.length); j++) {
+          const v = result.embeddings[j];
+          if (v && v.length === 1024) { ids.push(page[j].id); vectors.push(`[${v.join(',')}]`); }
+          else failed++; // still null, so the next pass over the queue retries it
         }
-        if (rows.length < pageSize) break;
-        if (failed > 40) break; // bail out if Voyage is broadly failing, not just one bad row
+        if (ids.length === 0) continue;
+        const { data: n, error: writeError } = await admin.rpc('set_product_embeddings', { p_ids: ids, p_vectors: vectors });
+        // Rows written before this chunk stay written; resume from there.
+        if (writeError) return respond({ error: writeError.message, embedded, next: i > 0 ? page[i - 1].id : (body.after ?? '') }, 500);
+        embedded += Number(n) || 0;
       }
-      return respond({ embedded, failed }, 200);
+      const writeMs = Date.now() - t1;
+
+      const last = page[page.length - 1].id;
+      const next = page.length < rows.length || rows.length === limit ? last : null;
+      return respond({ embedded, failed, tokens: result.tokens, voyage_ms: voyageMs, write_ms: writeMs, next }, 200);
+    }
+
+    // Embedding coverage of the active catalog, for the backfill workflow's
+    // log and for checking progress without SQL. Counts only, no product data.
+    if (body.action === 'embedding_coverage') {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const [all, missing] = await Promise.all([
+        admin.from('products').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+        admin.from('products').select('id', { count: 'exact', head: true }).eq('status', 'active').is('embedding', null),
+      ]);
+      if (all.error || missing.error) return respond({ error: (all.error ?? missing.error)!.message }, 500);
+      const active = all.count ?? 0;
+      const without = missing.count ?? 0;
+      return respond({ active, embedded: active - without, missing: without, coverage: active ? Math.round((1 - without / active) * 10000) / 100 : 0 }, 200);
     }
 
     // Blurhash for every active product that doesn't have one (#108): the
