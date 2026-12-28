@@ -24,7 +24,15 @@ export type ProductCheck = {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-const HEADERS = { 'User-Agent': 'TroveCatalogBot/1.0' };
+// Deno's fetch sends `Accept-Language: *` unless told otherwise, and
+// Shopify answers that with a 302 to the home page: for a product that's
+// gone (a plain 404 to a browser) and for some that are live (#211). So
+// ask the way a browser does.
+export const HEADERS = {
+  'User-Agent': 'TroveCatalogBot/1.0',
+  'Accept': 'text/html,application/xhtml+xml,image/avif,image/webp,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+};
 // Some stores refuse HEAD but serve GET; retry those with GET.
 const RETRY_WITH_GET = new Set([400, 403, 405, 501]);
 
