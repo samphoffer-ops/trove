@@ -285,6 +285,12 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
               )}
               <Text style={styles.name}>{product.name}</Text>
               <Text style={styles.price}>{formatPrice(product)}</Text>
+              {/* #36: prices come from the brand's site as of Trove's last
+                  daily refresh (or, sold out, from when it was saved), so
+                  the brand's own page is the final word. */}
+              <Text style={styles.priceNote}>
+                {soldOut ? 'Price when saved' : `Price at time of listing. ${product.brand} has the latest.`}
+              </Text>
               {/* Only the brand's own copy: no stand-in text when there's none */}
               {product.description ? <Text style={styles.desc}>{product.description}</Text> : null}
             </Animated.View>
@@ -377,6 +383,11 @@ const styles = StyleSheet.create({
   price: {
     ...Typography.price,
     color:        Colors.text,
+    marginBottom: Spacing[1],
+  },
+  priceNote: {
+    ...Typography.caption,
+    color:        Colors.textMuted,
     marginBottom: Spacing[5],
   },
   desc: {
