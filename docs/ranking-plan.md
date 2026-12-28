@@ -8,6 +8,7 @@
 
 - **Today's feed is mostly a random sample of the catalog, not your taste.** About 1 product in 14 is picked because it matches what you like. Even those few are shuffled in at random positions. The rest is a random draw of about 2,000 products out of roughly 119,000.
 - **Most of what users tell us is ignored.** Onboarding "no" answers, "never show me" choices and click-outs to brand sites are recorded but never reach the ranking. Onboarding "yes" answers reach it only as broad tags like "clothing".
+- **Three quarters of the catalog is invisible to taste.** Only 27,362 of 118,994 active products (23%) have an embedding, so the other 77% can never be matched to anyone's taste. They still land in the feed through the random sample. No product has a style tag, so the "Stripped back" and "Quiet linen" edits are empty.
 - **We can't tell yet whether any change helps.** We log saves, opens, click-outs and "not for me", but not what was actually shown on screen. Without that we can't compute a save rate or run a fair test.
 - **The fix is a staged rebuild, not one big project.** Before Jan 4: start recording what's shown and plug the biggest leaks (about 3 to 4 days of work). In the first month after launch: multiple tastes per user, learning within a session, and diversity rules. After that: image-based style matching and automatic exploration, once real usage data exists.
 - **Cost stays small.** Everything through month 2 runs on the Supabase Pro plan we already pay for. Image embeddings add a one-time bill in the tens to low hundreds of dollars. A compute upgrade (roughly $15 to $60 a month) only if measurements show we need it.
@@ -51,6 +52,8 @@ Signed-out visitors, and anyone whose ranked request fails, get `browse_products
 - The other **93% is a random draw** from the catalog.
 - *Evidence: `rank_products_for_user` in `supabase/migrations/040_rank_products_blurhash.sql`, the `exp(score / 4.0)` weight.*
 
+**1b. Most products can't be matched at all, and they're quietly favoured.** Live data (Appendix C): only 23% of active products have an embedding. The backfill job (`backfill-catalog`, every 20 minutes on Voyage's free-tier rate limit) hasn't caught up with the full-catalog intake. The 150 nearest matches are drawn only from that 23%. In the random 2,000, a product *without* an embedding gets a closeness score of 0, which is slightly *better* than any real match's negative distance. So unembedded products get a small edge over embedded ones.
+
 **2. Penalties are too soft to do their job.** A brand you said "not for me" to still appears at about half its normal rate (−3 ÷ 4 → 0.47×). A brand for the wrong audience still appears at 61%. Someone who shops menswear should not see womenswear at all unless they ask for it.
 
 **3. One averaged taste blurs everyone into beige.** If you save chunky Japanese workwear *and* delicate linen dresses, the average of the two sits halfway between them. That spot matches neither, and the nearest products to it are bland middle-of-the-road items. Real people have several tastes. One vector can't hold them.
@@ -64,11 +67,11 @@ Signed-out visitors, and anyone whose ranked request fails, get `browse_products
 
 **5. The strongest buying signal is unused.** Click-outs to a brand's site are where Trove earns money, and they're logged through the `go` function. Ranking never reads them. "Not for me" hides the product and soft-penalizes the brand, but it never teaches the engine *what about it* you disliked.
 
-**6. Opens outweigh saves too early.** 300 recent opens at 1× easily outweigh a handful of saves at 2×. An open often means "huh, what's that?", not "I love this".
+**6. Product opens never reach the taste vector (a bug).** The product page writes to `product_views` without awaiting the request. Supabase's client only sends a query when it's awaited, so the write never happens. Live data shows `product_views` has 0 rows, against 100 `product_open` events. So the "last 300 opens" input to taste is always empty. Once fixed, opens should still count less than saves: an open often means "huh, what's that?", not "I love this". *Evidence: `mobile/src/components/ProductDetailContent.tsx`, the `product_views` upsert. Issue #215.*
 
 **7. We don't record what was shown.** The `events` table has saves, opens, click-outs and not-for-me, but no **impressions** (what appeared on screen), no **dwell** (how long someone looked), and no record of which feed or position a product was in. That means we can't compute the basic health numbers (saves per 100 products shown, for example), can't run a fair A/B test, and can't train anything later. **This is the single most important gap**, because every later step depends on it.
 
-**8. The style tags behind the named edits are probably mostly empty.** The catalog importer sets a product's category but never sets its style tags (it sets style only at brand level). The "Stripped back" and "Quiet linen" edits, and the onboarding style match, depend on those per-product tags. *(Pending the live count in Appendix C.)*
+**8. The style tags behind the named edits are empty.** The catalog importer sets a product's category but never its style tags (it sets style only at brand level). Live data: **0** of 118,994 active products have a style tag. So "Stripped back" and "Quiet linen" never appear, and the onboarding style match never fires. Only the broad category match does.
 
 **9. Big brands crowd out small ones.** The random 2,000 is drawn in proportion to catalog size. A brand with 1,380 products (Drake's) is about 50 times as likely to show up as a brand with 25. For a discovery app built on independent brands, that's the opposite of what we want. The signed-out feed already caps 8 per brand, but the signed-in feed doesn't.
 
@@ -212,10 +215,11 @@ Sizes are in focused work-days for one Claude session building the thing, includ
 
 ### Phase 0: before the Jan 4 submission (about 3 to 4 days)
 
-The goal is to stop throwing away signal and start recording what's shown. No architecture change: keep "one request for 500".
+The goal is to make the whole catalog matchable, stop throwing away signal, and start recording what's shown. No architecture change: keep "one request for 500".
 
 | # | Change | Size | Why now |
 |---|---|---|---|
+| 0.0 | **Finish the embedding backfill and fix the opens bug.** Get the 91,632 products without embeddings embedded: a paid Voyage tier, or a bigger batch per run. Rank products without embeddings below matched ones instead of slightly above. Await the `product_views` write. | 0.5 day + backfill run time |
 | 0.1 | **Log impressions and dwell.** Batch "these products were on screen, at these positions, in this feed" events every few seconds. Log how long each product page stays open. Add a feed request id. | 1 day | Everything later depends on it, and every day without it is lost data |
 | 0.2 | **Make taste count.** Change the score scale so a strong match is several times more likely than a random product, not 5% more. Raise the taste share of candidates (e.g. 400 near matches + 1,000 random). Hard-filter wrong-audience brands (unless "show me everything") and twice-dismissed brands. | 1 day | Today's biggest single weakness |
 | 0.3 | **Use onboarding properly.** Seed the taste vector from "yes" picks' embeddings, push away from "no" picks, and make "never show" a hard filter. Check that the 28 picks still exist with embeddings, and swap any that don't. | 0.5 to 1 day | A new user's first feed is their most important |
@@ -224,7 +228,7 @@ The goal is to stop throwing away signal and start recording what's shown. No ar
 
 **Not before launch:** anything that changes the shape of the feed request, new embeddings, or bandits. They're too risky to test properly in a week.
 
-**Cost:** $0 beyond today. Impressions add rows. At 1,000 daily users × 200 impressions that's about 200k rows a day, roughly 30 MB a day. That fits on Pro for months. Phase 1 adds a nightly roll-up that summarises and trims old raw rows.
+**Cost:** the embedding backfill is about 91,600 short product texts. On a paid Voyage tier that's a few dollars to low tens of dollars one-time, and it removes the free-tier rate limit that's holding it back. *Check current Voyage pricing.* Everything else is $0 beyond today. Impressions add rows. At 1,000 daily users × 200 impressions that's about 200k rows a day, roughly 30 MB a day. That fits on Pro for months. Phase 1 adds a nightly roll-up that summarises and trims old raw rows.
 
 ### Phase 1: first month after launch (about 8 to 10 days)
 
@@ -278,6 +282,12 @@ A **learned ranking model** trained on our own impressions: given everything abo
 
 ### Testing with few users
 
+Today there are 10 accounts, 2 users with saves, and 1 user active in the last 30 days (Appendix C). For the first weeks, "testing" means:
+- **Offline checks:** replay tests and the eyeball test.
+- **Sam and a few trusted testers** using the app and rating feeds side by side.
+
+Interleaving becomes useful at roughly 50 or more active users.
+
 At launch scale, a classic split test (half the users get version A, half get B) needs thousands of users to show a difference. Three tools work much better when you're small:
 
 1. **Interleaving** (the main tool). Every user's feed mixes products picked by version A and version B, alternating fairly. We count which version's products got more saves and click-outs. Because each person compares both versions side by side, it finds a winner with roughly 10 to 100 times fewer users than a split test. Search and streaming companies use it for exactly this reason.
@@ -290,7 +300,7 @@ At launch scale, a classic split test (half the users get version A, half get B)
 
 ## 6. Decisions for Sam
 
-1. **What goes in before Jan 4?** *Recommendation:* Phase 0 only (impressions and dwell logging, making taste count, proper use of onboarding, click-outs and not-for-me, brand cap). About 3 to 4 days. Everything else waits until after submission. If the week gets tight, 0.1 (logging) is the one not to skip.
+1. **What goes in before Jan 4?** *Recommendation:* Phase 0 only (finishing the embedding backfill and fixing the opens bug, impressions and dwell logging, making taste count, proper use of onboarding, click-outs and not-for-me, brand cap). About 3 to 4 days. Everything else waits until after submission. If the week gets tight, 0.1 (logging) is the one not to skip.
 2. **Wrong-audience brands: hide completely, or just show less?** *Recommendation:* hide completely, with a "show me everything" switch in settings.
 3. **"Never show me" from onboarding: hard rule?** *Recommendation:* yes. If someone says never, it's never.
 4. **Brand fairness: equal chance per brand, or by catalog size?** *Recommendation:* equal chance per brand, at most 2 per brand in any 10 cards. It fits "independent brands" and protects small labels.
@@ -334,7 +344,27 @@ At launch scale, a classic split test (half the users get version A, half get B)
 
 ## Appendix C: live data snapshot
 
-*A read-only query has been requested from the coordinating session. Figures will be added here when they arrive.*
+Read-only query, live database, 2026-12-28.
+
+| Measure | Value |
+|---|---|
+| Active products | 118,994 |
+| … with an embedding | 27,362 (23%) |
+| … with any style tag | 0 |
+| … tagged minimalist / coastal | 0 / 0 |
+| … with no category | 0 |
+| Profiles / onboarded / with taste styles | 10 / 7 / 6 |
+| Board items (saves) / users with saves | 55 / 2 |
+| `product_views` rows | 0 (bug: see finding 6) |
+| `not_interested` rows | 9 |
+| Brand follows / user follows | 4 / 3 |
+| Events: product_open / save / click_out / not_for_me | 100 / 11 / 6 / 2 |
+| Users with any event in the last 30 days | 1 |
+| First event | 2026-11-02 |
+
+What this means for the plan:
+- **Embedding coverage is the first thing to fix.** No ranking change matters for the 77% of products that can't be matched.
+- **There's no usage data to learn from yet.** Weights stay hand-set, evaluation is offline, and cold start (onboarding seeding, session taste) matters more than anything learned from history.
 
 ## Appendix D: sketch of the target data model
 
