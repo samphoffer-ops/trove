@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, RefreshControl, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedRef, useScrollOffset } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EDITS } from '@/data/products';
@@ -9,7 +9,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { fetchFollowedBrands } from '@/lib/social';
 import { ProductCard } from '@/components/ProductCard';
 import { MasonryGrid } from '@/components/MasonryGrid';
-import { EditorialBento } from '@/components/EditorialBento';
+import { EditorialBento, bentoSize } from '@/components/EditorialBento';
 import { QuickActionsMenu, QuickAction } from '@/components/QuickActionsMenu';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
 import { webColumn } from '@/components/WebFrame';
@@ -24,7 +24,6 @@ import { openSaveSheet } from '@/lib/navigation';
 // this list so blocks land every 8–12 cards (docs/design-spec.md §7 Feed)
 // without a mechanical beat.
 const SEGMENT_LENGTHS = [10, 8, 12, 9, 11];
-const BENTO_SIZE = 3;
 // Grid cards rendered per page; bentos ride along with their segment.
 const PAGE_SIZE = 30;
 
@@ -93,7 +92,7 @@ interface ResolvedEdit { key: string; title: string; items: () => Product[] }
 // The queue of mini-edits, in the order bentos use them. "New from [Brand]"
 // expands to at most MAX_NEW_FROM brand edits, slotted in between the named
 // edits rather than stacked after them.
-function resolveEdits(products: Product[], followedBrandIds: Set<string>): ResolvedEdit[] {
+function resolveEdits(products: Product[], followedBrandIds: Set<string>, size: number): ResolvedEdit[] {
   const named: ResolvedEdit[] = [];
   const newFrom: ResolvedEdit[] = [];
   for (const edit of EDITS) {
@@ -114,7 +113,7 @@ function resolveEdits(products: Product[], followedBrandIds: Set<string>): Resol
       for (const key of keys) {
         if (newFrom.length >= MAX_NEW_FROM) break;
         const items = byBrand.get(key)!;
-        if (items.length < BENTO_SIZE) continue;
+        if (items.length < size) continue;
         newFrom.push({ key: `${edit.id}-${key}`, title: `${edit.title} ${items[0].brand}`, items: () => [...items].sort(newestFirst) });
       }
     }
@@ -136,8 +135,9 @@ type FeedBlock =
 // Ranked products cut into grid segments with a bento after each. Nothing
 // appears twice: bento picks skip anything already placed, and the grid
 // skips anything a bento took. Once the edits run out the grid just continues.
-function buildFeed(products: Product[], followedBrandIds: Set<string>): FeedBlock[] {
-  const edits = resolveEdits(products, followedBrandIds);
+// `size` is picks per bento: more on a wide window (see EditorialBento).
+function buildFeed(products: Product[], followedBrandIds: Set<string>, size: number): FeedBlock[] {
+  const edits = resolveEdits(products, followedBrandIds, size);
   const used = new Set<string>();
   const blocks: FeedBlock[] = [];
   let next = 0;
@@ -158,8 +158,8 @@ function buildFeed(products: Product[], followedBrandIds: Set<string>): FeedBloc
 
     while (edits.length) {
       const edit = edits.shift()!;
-      const picks = edit.items().filter(p => !used.has(p.id)).slice(0, BENTO_SIZE);
-      if (picks.length < BENTO_SIZE) continue;
+      const picks = edit.items().filter(p => !used.has(p.id)).slice(0, size);
+      if (picks.length < size) continue;
       picks.forEach(p => used.add(p.id));
       blocks.push({ type: 'bento', key: `bento-${edit.key}`, title: edit.title, items: picks });
       break;
@@ -192,7 +192,8 @@ export default function FeedScreen() {
     () => allProducts.filter(p => !notInterestedIds.has(p.id)),
     [allProducts, notInterestedIds],
   );
-  const blocks = useMemo(() => buildFeed(feedProducts, followedBrandIds), [feedProducts, followedBrandIds]);
+  const size = bentoSize(useWindowDimensions().width);
+  const blocks = useMemo(() => buildFeed(feedProducts, followedBrandIds, size), [feedProducts, followedBrandIds, size]);
 
   // Render whole blocks until PAGE_SIZE-many grid cards are on screen.
   const pagedBlocks = useMemo(() => {
