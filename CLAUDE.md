@@ -10,11 +10,13 @@ backend is Supabase in `supabase/`, and the catalog is built by intake and refre
 ## v1.0 scope
 **In scope:** Sign in with Apple · onboarding taste capture · feed (masonry, Layer 1
 ranking, pagination, empty/loading states) · product detail with redirect click-out ·
-boards (create, save, rename, delete, reorder) · DMs/inbox (with report, block and
+boards (create, save, rename, delete, reorder; editorial Board layout, a personal note
+on each saved piece, a public web link to a Board) · DMs/inbox (with report, block and
 content filtering) · settings with in-app account deletion · event logging · crash
 reporting · curated catalog with scheduled refresh and dead-link checks.
 
-**Deferred (v1.1+):** board sharing and collaborators · public user profiles ·
+**Deferred (v1.1+):** Board collaborators · Board image card for Instagram Stories ·
+public user profiles ·
 brand-facing pages (for-brands, brand review, inquiries) · search.
 <!-- Draft until "Freeze v1.0 scope" (#8) closes. -->
 
