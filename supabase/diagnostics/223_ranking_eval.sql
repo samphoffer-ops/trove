@@ -7,8 +7,7 @@
 --   part 1 (this file, BEFORE)  old ranking, Sam + synthetic profiles
 --   064 body                    new functions, index, table
 --   part 2 (this file, AFTER)   new ranking, same profiles; timings
--- and ends by raising an exception whose message is the result JSON, so
--- the transaction always rolls back, whatever the SQL runner does.
+-- then selects the result JSON (one row) and rolls back.
 --
 -- Profiles:
 --   sam        Sam's account, real signals
@@ -80,10 +79,26 @@ insert into ev_profiles (name, shop_for, yes, no) values (
     where p.status = 'active' and p.embedding is not null and p.name ~* '(cargo|hoodie|sneaker)'
     order by hashtext(p.id) limit 5) x));
 
+-- The 10 picks in mobile/src/data/products.ts aren't in the live catalog,
+-- so s3 answers live products: yes to a chore coat, a knit and jeans from
+-- men's/unisex brands, no to a dress, a floral blouse and jewellery.
+create function pg_temp.pick(p_pattern text, p_audiences text[]) returns text language sql stable as $f$
+  select p.id from public.products p join public.brands b on b.id = p.brand_id
+  where p.status = 'active' and p.embedding is not null and p.name ~* p_pattern
+    and coalesce(b.audience = any(p_audiences), true)
+  order by hashtext(p.id) limit 1
+$f$;
+
 insert into ev_profiles (name, yes, no, never_cats) values (
   's3_new',
-  '{eot-relaxed-button-down,gh-work-jacket,oree-military-jacket}',
-  '{chamula-cardigan,necessaire-rosemary-mask,gh-muse-lamp}',
+  array_remove(array[
+    pg_temp.pick('chore (coat|jacket)', '{mens,unisex}'),
+    pg_temp.pick('(cashmere|merino|wool) (sweater|crew|jumper)', '{mens,unisex}'),
+    pg_temp.pick('(selvedge|denim) jean', '{mens,unisex}')], null),
+  array_remove(array[
+    pg_temp.pick('(slip|maxi) dress', '{womens}'),
+    pg_temp.pick('floral (blouse|top)', '{womens}'),
+    pg_temp.pick('(necklace|earring)', null)], null),
   '{home,beauty}');
 
 -- 040's ranking with explicit inputs (taste vector, audience exclusions,
@@ -144,6 +159,7 @@ begin
         select coalesce(array_agg(b.id), '{}') into v_old_excl from public.brands b
         where cardinality(pr.shop_for) > 0 and b.audience is not null and b.audience <> 'unisex'
           and not (b.audience = any(pr.shop_for));
+        -- Before 064 onboarding answers never reached the taste vector.
         v_taste := case when pr.name = 's3_new' then null else pg_temp.avg_embedding(pr.yes) end;
         insert into ev_runs select pr.name, 'before', r, row_number() over (), f.id, null
         from pg_temp.rank_old(v_taste, v_old_excl,
@@ -266,6 +282,8 @@ begin
     'pgvector', (select extversion from pg_extension where extname = 'vector')
   ) into result;
 
-  raise exception using message = 'EVAL RESULT (rolled back, nothing saved): ' || result::text;
+  create temp table ev_result on commit drop as select result;
 end $$;
+
+select result from ev_result;
 -- @@END2@@
