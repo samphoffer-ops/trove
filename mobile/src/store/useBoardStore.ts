@@ -60,7 +60,10 @@ export const useBoardStore = create<BoardState>((set, get) => ({
 
   async fetchBoardById(boardId) {
     const { data: { user } } = await supabase.auth.getUser();
-    const { data } = await supabase.from('boards').select(BOARD_SELECT).eq('id', boardId).single();
+    // The owner's name sits under the Board's title (#228). boards has one FK
+    // to profiles (user_id), so this embed needs no hint.
+    const { data } = await supabase.from('boards')
+      .select(`${BOARD_SELECT}, profiles(username, display_name)`).eq('id', boardId).single();
     if (!data) return null;
     return { ...(data as Board), isOwner: data.user_id === user?.id };
   },
@@ -136,17 +139,22 @@ export const useBoardStore = create<BoardState>((set, get) => ({
 
     await supabase.from('board_items').delete()
       .eq('board_id', boardId).eq('product_id', productId);
+    // The cover is also the Board's lead piece (#228), so the next one is
+    // the piece that now shows first: the newest save.
     if (wasCover) {
       const { data } = await supabase.from('board_items')
-        .select('product_id').eq('board_id', boardId).limit(1);
+        .select('product_id').eq('board_id', boardId)
+        .order('created_at', { ascending: false }).limit(1);
       await supabase.from('boards')
         .update({ cover_product_id: data?.[0]?.product_id ?? null }).eq('id', boardId);
     }
     await get().fetchBoards();
   },
 
+  // Picking a piece as the cover (and the Board's lead, #228) replaces an
+  // uploaded cover photo, which would otherwise keep winning.
   async setCover(boardId, productId) {
-    await supabase.from('boards').update({ cover_product_id: productId }).eq('id', boardId);
+    await supabase.from('boards').update({ cover_product_id: productId, cover_image_url: null }).eq('id', boardId);
     await get().fetchBoards();
   },
 

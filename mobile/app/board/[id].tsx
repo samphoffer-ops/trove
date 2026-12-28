@@ -1,38 +1,54 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, ActionSheetIOS, Platform, LayoutChangeEvent } from 'react-native';
 import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
 import { Image } from 'expo-image';
 import { productPlaceholder } from '@/lib/placeholder';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/store/useAuthStore';
-import { usePriceFormatter, useCountry, useCurrencyStore } from '@/store/useCurrencyStore';
+import { useCountry, useCurrencyStore } from '@/store/useCurrencyStore';
 import { formatMoney } from '@/lib/currency';
 import { useBoardStore } from '@/store/useBoardStore';
 import { ActionSheet } from '@/components/ActionSheet';
 import { ChevronLeftIcon, DotsIcon, CameraIcon, CheckIcon } from '@/components/Icons';
 import { Colors, Radius, Typography, Spacing, Animation, DisplayScaling } from '@/lib/theme';
-import { Board, BoardItem, Product } from '@/types';
+import { Board, BoardItem } from '@/types';
 import { WebFrame } from '@/components/WebFrame';
-import { MasonryGrid } from '@/components/MasonryGrid';
+import { arrangeBoard, arrangeRows, leadHeight, sizeRow, BoardRow } from '@/lib/boardLayout';
 import { goBack, openProduct } from '@/lib/navigation';
 import { pickAndUploadImage } from '@/lib/uploadImage';
 import { notify } from '@/lib/alerts';
 import * as haptics from '@/lib/haptics';
 
+// Board detail (#228, docs/design-spec.md §7 Boards): a page from a magazine,
+// not a save folder. The name in Young Serif, the owner's name under it, one
+// lead piece across the full width, then the rhythm from lib/boardLayout.ts:
+// a single piece at two-thirds width, switching sides, then a pair at one
+// height. Body images are never cropped; the lead crops only past 5:4 / 4:5.
+// The lead is the Board's cover (cover_product_id, or an uploaded photo).
+// Pieces stay newest first; there is no manual ordering (Sam, 2026-12-28).
+
+// Wide windows (web, iPad) read as one centered page column, not a stretched
+// grid.
+const PAGE_MAX_WIDTH = 640;
+
+type MenuTarget = { item: BoardItem; soldOut: boolean };
+
 export default function BoardDetail() {
   const { id }  = useLocalSearchParams<{ id: string }>();
   const insets  = useSafeAreaInsets();
   const { user } = useAuthStore();
-  const formatPrice = usePriceFormatter();
   const { currency } = useCountry();
   const rates = useCurrencyStore(s => s.rates);
-  const { fetchBoardById, getBoardItems, getSoldOutIds, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased } = useBoardStore();
+  const { fetchBoardById, getBoardItems, getSoldOutIds, setCover, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased } = useBoardStore();
   const [board,      setBoard]      = useState<Board | null>(null);
   const [items,      setItems]      = useState<BoardItem[]>([]);
   const [soldOut,    setSoldOut]    = useState<Set<string>>(() => new Set());
-  const [menuItem,   setMenuItem]   = useState<BoardItem | null>(null);
-  const [soldOutItem, setSoldOutItem] = useState<BoardItem | null>(null);
+  const [menu,       setMenu]       = useState<MenuTarget | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [pageWidth,  setPageWidth]  = useState(0);
+  // Each image's real shape (width / height) once it loads; until then the
+  // stored ratio (height / width), so the page lays out before images arrive.
+  const [aspects,    setAspects]    = useState<Record<string, number>>({});
 
   const load = useCallback(() => {
     if (!id) return;
@@ -46,19 +62,40 @@ export default function BoardDetail() {
   useEffect(load, [load]);
   useFocusEffect(load);
 
+  const onImageLoad = useCallback((key: string, w?: number, h?: number) => {
+    if (!w || !h) return;
+    setAspects(prev => (prev[key] === w / h ? prev : { ...prev, [key]: w / h }));
+  }, []);
+
   if (!board) return null;
 
-  // Summed in the shopper's currency — each item's real price there when the
-  // store publishes one, else converted from USD. No rate loaded yet → USD.
-  const totalCurrency = currency === 'USD' || rates[currency] ? currency : 'USD';
-  // Sold-out pieces can't be bought, so they don't count toward the total.
-  const total = items.filter(i => !soldOut.has(i.product_id)).reduce((n, i) =>
-    n + (i.product_data.prices?.[totalCurrency] ?? i.product_data.price * (rates[totalCurrency] ?? 1)), 0);
+  const isOwner = !!board.isOwner;
   const collaborators = board.board_collaborators ?? [];
   // Must match the editor-role boundary the backend actually enforces
   // (board-cover storage policies, board_items insert/delete) — a viewer
   // collaborator seeing these controls would just hit a permission error.
-  const canEdit = board.isOwner || collaborators.some(c => c.user_id === user?.id && c.role === 'editor');
+  const canEdit = isOwner || collaborators.some(c => c.user_id === user?.id && c.role === 'editor');
+  const ownerName = board.profiles?.display_name?.trim() || board.profiles?.username || null;
+
+  // The total and "purchased" marks are the owner's alone (#228): visitors
+  // and collaborators never see them. Summed in the shopper's currency, each
+  // item's real price there when the store publishes one, else converted
+  // from USD; sold-out pieces can't be bought, so they don't count.
+  const totalCurrency = currency === 'USD' || rates[currency] ? currency : 'USD';
+  const total = items.filter(i => !soldOut.has(i.product_id)).reduce((n, i) =>
+    n + (i.product_data.prices?.[totalCurrency] ?? i.product_data.price * (rates[totalCurrency] ?? 1)), 0);
+  const allSoldOut = items.length > 0 && items.every(i => soldOut.has(i.product_id));
+  const ownerMeta = [
+    !board.is_public ? 'Private' : null,
+    items.length === 0 ? null : allSoldOut ? 'All sold out' : `${formatMoney(total, totalCurrency)} total at time of listing`,
+  ].filter(Boolean).join('  ·  ');
+
+  const aspectOf = (item: BoardItem) => aspects[item.id] ?? 1 / (item.product_data.ratio || 1.25);
+  const coverPhoto = board.cover_image_url;
+  const arranged = coverPhoto
+    ? { lead: null, rows: arrangeRows(items) }
+    : arrangeBoard(items, i => i.product_id, board.cover_product_id);
+  const columnWidth = Math.max(0, pageWidth - Spacing.screen * 2);
 
   async function changeCoverImage() {
     if (!board) return;
@@ -70,78 +107,120 @@ export default function BoardDetail() {
     load();
   }
 
-  function openItemMenu(item: BoardItem) {
-    haptics.quickActionsOpen();
-    const purchasedLabel = item.purchased_at ? 'Unmark as purchased' : 'Mark as purchased';
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: [purchasedLabel, 'Remove from board', 'Cancel'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
-        async btn => {
-          if (btn === 0) {
-            if (item.purchased_at) await unmarkPurchased(id!, item.product_id);
-            else await markPurchased(id!, item.product_id);
-            load();
-          }
-          if (btn === 1) await remove(item);
-        },
-      );
-    } else {
-      setMenuItem(item);
-    }
-  }
-
-  // Optimistic: the tile goes on tap, not after the delete and the boards
+  // Optimistic: the piece goes on tap, not after the delete and the boards
   // refetch behind it. The reload after settles it either way, so a failed
-  // delete brings the tile back.
+  // delete brings it back.
   async function remove(item: BoardItem) {
     setItems(prev => prev.filter(i => i.id !== item.id));
     await removeFromBoard(id!, item.product_id);
     load();
   }
 
-  // A sold-out piece (#178) has nothing to shop, so a tap offers the one
-  // thing left to do with it, removing it, alongside a look at the photos.
-  // Viewers can't remove, so for them a tap just opens the details.
-  function openSoldOut(item: BoardItem) {
-    if (!canEdit) return openProduct(item.product_id);
+  async function makeCover(item: BoardItem) {
+    setBoard(prev => prev && { ...prev, cover_product_id: item.product_id, cover_image_url: null });
+    await setCover(id!, item.product_id);
+    load();
+  }
+
+  async function togglePurchased(item: BoardItem) {
+    if (item.purchased_at) await unmarkPurchased(id!, item.product_id);
+    else await markPurchased(id!, item.product_id);
+    load();
+  }
+
+  // One menu for a piece, built from who's looking. A sold-out piece (#178)
+  // has nothing to shop, so its menu leads with removing it. Purchased is
+  // the owner's alone (board_items_update RLS is owner-only).
+  function menuOptions({ item, soldOut: isSoldOut }: MenuTarget) {
+    const isLead = !coverPhoto && arranged.lead?.id === item.id;
+    const opts: { label: string; destructive?: boolean; run: () => void }[] = [];
+    if (isSoldOut) opts.push({ label: 'View details', run: () => openProduct(item.product_id) });
+    if (!isLead) opts.push({ label: 'Set as cover', run: () => makeCover(item) });
+    if (isOwner && !isSoldOut) {
+      opts.push({ label: item.purchased_at ? 'Unmark as purchased' : 'Mark as purchased', run: () => togglePurchased(item) });
+    }
+    opts.push({ label: 'Remove from board', destructive: true, run: () => remove(item) });
+    return opts;
+  }
+
+  function openMenu(item: BoardItem) {
+    const target = { item, soldOut: soldOut.has(item.product_id) };
     haptics.quickActionsOpen();
     if (Platform.OS === 'ios') {
+      const opts = menuOptions(target);
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          title: 'Sold out',
-          message: `${item.product_data.brand} no longer sells this piece.`,
-          options: ['Remove from board', 'View details', 'Cancel'],
-          destructiveButtonIndex: 0,
-          cancelButtonIndex: 2,
+          title: target.soldOut ? 'Sold out' : undefined,
+          message: target.soldOut ? `${item.product_data.brand} no longer sells this piece.` : undefined,
+          options: [...opts.map(o => o.label), 'Cancel'],
+          destructiveButtonIndex: opts.findIndex(o => o.destructive),
+          cancelButtonIndex: opts.length,
         },
-        btn => {
-          if (btn === 0) remove(item);
-          if (btn === 1) openProduct(item.product_id);
-        },
+        btn => opts[btn]?.run(),
       );
     } else {
-      setSoldOutItem(item);
+      setMenu(target);
     }
   }
 
-  // Default (wide) frame, like the feed and brand pages: MasonryGrid picks its
-  // column count from the window width, so a 480px frame would squeeze it.
+  // A sold-out piece's tap offers what's left to do with it; viewers can't
+  // remove, so for them a tap just opens the details.
+  function openPiece(item: BoardItem) {
+    if (soldOut.has(item.product_id) && canEdit) openMenu(item);
+    else openProduct(item.product_id);
+  }
+
+  function piece(item: BoardItem, width: number, height: number, crop = false) {
+    return (
+      <Piece
+        key={item.id}
+        item={item}
+        width={width}
+        height={height}
+        crop={crop}
+        soldOut={soldOut.has(item.product_id)}
+        showPurchased={isOwner}
+        canEdit={canEdit}
+        onPress={() => openPiece(item)}
+        onMenu={() => openMenu(item)}
+        onImageLoad={onImageLoad}
+      />
+    );
+  }
+
+  function row(r: BoardRow<BoardItem>, index: number) {
+    const sized = sizeRow(r, columnWidth, Spacing.gutter, aspectOf);
+    return (
+      <View key={index} style={{ height: sized.height, width: columnWidth }}>
+        {sized.pieces.map(p => (
+          <View key={p.item.id} style={{ position: 'absolute', left: p.x, top: 0 }}>
+            {piece(p.item, p.width, p.height)}
+          </View>
+        ))}
+      </View>
+    );
+  }
+
+  const leadW = pageWidth;
+  const leadAspect = coverPhoto ? aspects.cover : arranged.lead ? aspectOf(arranged.lead) : undefined;
+  const leadH = leadHeight(leadW, leadAspect);
+
   return (
-    <WebFrame>
-    <View style={styles.root}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing[3] }]} showsVerticalScrollIndicator={false}>
+    <WebFrame maxWidth={PAGE_MAX_WIDTH}>
+    <View style={styles.root} onLayout={(e: LayoutChangeEvent) => setPageWidth(e.nativeEvent.layout.width)}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing[3], paddingBottom: insets.bottom + Spacing[6] * 2 }]} showsVerticalScrollIndicator={false}>
         <View style={styles.topRow}>
-          <Pressable style={styles.iconBtn} onPress={() => goBack('/(tabs)/boards')} hitSlop={8} accessibilityLabel="Back">
+          <Pressable style={styles.iconBtn} onPress={() => goBack('/(tabs)/boards')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
             <ChevronLeftIcon />
           </Pressable>
           <View style={styles.topActions}>
             {canEdit && (
-              <Pressable style={styles.iconBtn} onPress={changeCoverImage} disabled={uploadingCover} hitSlop={8} accessibilityLabel="Change cover">
+              <Pressable style={styles.iconBtn} onPress={changeCoverImage} disabled={uploadingCover} hitSlop={8} accessibilityRole="button" accessibilityLabel="Change cover photo">
                 <CameraIcon size={18} />
               </Pressable>
             )}
             {/* Name and privacy (#201): the owner's alone, not an editor's */}
-            {board.isOwner && (
+            {isOwner && (
               <Pressable
                 style={styles.textBtn}
                 onPress={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
@@ -155,95 +234,85 @@ export default function BoardDetail() {
           </View>
         </View>
 
-        <Text {...DisplayScaling} style={styles.name}>{board.name}</Text>
-        <Text style={styles.meta}>
-          {!board.is_public ? 'Private  ·  ' : ''}
-          {items.length > 0 && items.every(i => soldOut.has(i.product_id))
-            ? 'All sold out'
-            // Each item's price is the snapshot from when it was saved (#36).
-            : `${formatMoney(total, totalCurrency)} total at time of listing`}
-        </Text>
+        <View style={styles.masthead}>
+          <Text {...DisplayScaling} style={styles.name} accessibilityRole="header">{board.name}</Text>
+          {ownerName && <Text style={styles.owner}>{ownerName}</Text>}
+          {isOwner && !!ownerMeta && <Text style={styles.meta}>{ownerMeta}</Text>}
+          {!isOwner && !board.is_public && <Text style={styles.meta}>Private</Text>}
+        </View>
+
+        {pageWidth > 0 && (coverPhoto || arranged.lead) && (
+          <View style={styles.lead}>
+            {coverPhoto ? (
+              <Image
+                source={{ uri: coverPhoto }}
+                style={{ width: leadW, height: leadH, backgroundColor: Colors.stoneSoft }}
+                contentFit="cover"
+                transition={Animation.micro}
+                accessibilityLabel={`Cover photo for ${board.name}`}
+                onLoad={({ source }) => onImageLoad('cover', source.width, source.height)}
+              />
+            ) : piece(arranged.lead!, leadW, leadH, true)}
+          </View>
+        )}
 
         {items.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyBody}>Nothing saved here yet. Save from your feed and pick this board.</Text>
           </View>
-        ) : (
-          // Tight, image-only masonry like the feed (spec §7 Boards): each image
-          // at its own ratio, never cropped. The scroll content already has the
-          // screen margin, so the grid adds none.
-          <MasonryGrid
-            items={items}
-            keyExtractor={item => item.id}
-            itemHeight={item => item.product_data.ratio || 1.25}
-            horizontalPadding={0}
-            renderItem={item => (
-              <BoardTile
-                item={item}
-                soldOut={soldOut.has(item.product_id)}
-                canEdit={canEdit}
-                onPress={() => soldOut.has(item.product_id) ? openSoldOut(item) : openProduct(item.product_id)}
-                onMenu={() => openItemMenu(item)}
-              />
-            )}
-          />
+        ) : columnWidth > 0 && (
+          <View style={styles.body}>
+            {arranged.rows.map(row)}
+          </View>
         )}
       </ScrollView>
       <ActionSheet
-        visible={!!menuItem}
-        onCancel={() => setMenuItem(null)}
-        options={[
-          { label: menuItem?.purchased_at ? 'Unmark as purchased' : 'Mark as purchased', onPress: async () => {
-            if (menuItem!.purchased_at) await unmarkPurchased(id!, menuItem!.product_id);
-            else await markPurchased(id!, menuItem!.product_id);
-            load();
-          } },
-          { label: 'Remove from board', destructive: true, onPress: () => remove(menuItem!) },
-        ]}
-      />
-      <ActionSheet
-        visible={!!soldOutItem}
-        onCancel={() => setSoldOutItem(null)}
-        options={[
-          { label: 'Remove from board', destructive: true, onPress: () => remove(soldOutItem!) },
-          { label: 'View details', onPress: () => openProduct(soldOutItem!.product_id) },
-        ]}
+        visible={!!menu}
+        onCancel={() => setMenu(null)}
+        options={menu ? menuOptions(menu).map(o => ({ label: o.label, destructive: o.destructive, onPress: o.run })) : []}
       />
     </View>
     </WebFrame>
   );
 }
 
-// Starts from the stored ratio so the grid lays out before the image arrives,
-// then switches to the image's own dimensions, same as the feed's ProductCard.
-// A sold-out piece (#178) stays on the board with its photo washed back and
-// a quiet "Sold out" label, so it reads as kept but no longer shoppable.
-function BoardTile({ item, soldOut, canEdit, onPress, onMenu }: {
-  item: BoardItem; soldOut: boolean; canEdit: boolean; onPress: () => void; onMenu: () => void;
+// One piece. Body pieces are framed at their image's own shape, so
+// "contain" fills the frame exactly and nothing is cropped; only the lead
+// passes crop. Starts from the stored ratio and reports the real shape on
+// load, like the feed's ProductCard. A sold-out piece (#178) stays with its
+// photo washed back and a quiet "Sold out" label.
+function Piece({ item, width, height, crop, soldOut, showPurchased, canEdit, onPress, onMenu, onImageLoad }: {
+  item: BoardItem; width: number; height: number; crop: boolean; soldOut: boolean; showPurchased: boolean;
+  canEdit: boolean; onPress: () => void; onMenu: () => void; onImageLoad: (key: string, w?: number, h?: number) => void;
 }) {
-  const [aspectRatio, setAspectRatio] = useState(1 / (item.product_data.ratio || 1.25));
+  const purchased = showPurchased && !!item.purchased_at;
+  const label = `${item.product_data.brand}, ${item.product_data.name}${soldOut ? ', sold out' : ''}${purchased ? ', purchased' : ''}`;
   return (
     <Pressable
-      style={[styles.tile, { aspectRatio }]}
+      style={[styles.piece, crop && styles.pieceLead, { width, height }]}
       onPress={onPress}
       onLongPress={canEdit ? onMenu : undefined}
-      accessibilityLabel={`${item.product_data.brand} ${item.product_data.name}${soldOut ? ', sold out' : ''}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={soldOut ? undefined : 'Opens the product'}
+      // VoiceOver reaches the menu from the piece itself (actions rotor), not
+      // only from the small options button.
+      accessibilityActions={canEdit ? [{ name: 'menu', label: 'Options' }] : undefined}
+      onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'menu') onMenu(); }}
     >
       <Image
         source={{ uri: item.product_data.image }}
         placeholder={productPlaceholder(item.product_data.blurhash, item.product_data.ratio)}
         placeholderContentFit="cover"
         style={[styles.img, soldOut && styles.imgSoldOut]}
-        contentFit="contain"
+        contentFit={crop ? 'cover' : 'contain'}
         transition={Animation.micro}
         recyclingKey={item.id}
-        onLoad={({ source }) => {
-          if (source.width && source.height) setAspectRatio(source.width / source.height);
-        }}
+        onLoad={({ source }) => onImageLoad(item.id, source.width, source.height)}
       />
-      {(item.purchased_at || soldOut) && (
-        <View style={styles.tileFooter} pointerEvents="none">
-          {item.purchased_at && (
+      {(purchased || soldOut) && (
+        <View style={styles.pieceFooter} pointerEvents="none">
+          {purchased && (
             <View style={styles.purchasedBadge}>
               <CheckIcon color={Colors.text} size={11} />
             </View>
@@ -256,7 +325,7 @@ function BoardTile({ item, soldOut, canEdit, onPress, onMenu }: {
         </View>
       )}
       {canEdit && (
-        <Pressable style={styles.menuBtn} onPress={onMenu} hitSlop={6} accessibilityLabel="Item options">
+        <Pressable style={styles.menuBtn} onPress={onMenu} hitSlop={10} accessibilityRole="button" accessibilityLabel="Options">
           <DotsIcon size={14} />
         </Pressable>
       )}
@@ -266,22 +335,28 @@ function BoardTile({ item, soldOut, canEdit, onPress, onMenu }: {
 
 const styles = StyleSheet.create({
   root:       { flex: 1, backgroundColor: Colors.bg },
-  content:    { paddingHorizontal: Spacing.screen, paddingBottom: 100 },
-  topRow:     { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing[5] },
+  content:    {},
+  topRow:     { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.screen },
   iconBtn:    { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   topActions: { flexDirection: 'row', gap: Spacing[3] },
   textBtn:    { height: 36, paddingHorizontal: Spacing[5], borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   textBtnText:{ ...Typography.cardTitle, color: Colors.text },
-  name:       { ...Typography.display, color: Colors.text },
-  meta:       { ...Typography.caption, color: Colors.textMuted, marginTop: Spacing[2], marginBottom: Spacing[5] },
-  tile:       { width: '100%', marginBottom: Spacing.gutter, borderRadius: Radius.card, overflow: 'hidden', backgroundColor: Colors.stoneSoft },
+  masthead:   { paddingHorizontal: Spacing.screen, paddingTop: Spacing[5] },
+  name:       { ...Typography.displayXl, color: Colors.text },
+  owner:      { ...Typography.subhead, color: Colors.text, marginTop: Spacing[2] },
+  meta:       { ...Typography.caption, color: Colors.textMuted, marginTop: Spacing[1] },
+  lead:       { marginTop: Spacing[6] },
+  body:       { paddingHorizontal: Spacing.screen, paddingTop: Spacing[6], gap: Spacing[6] },
+  piece:      { borderRadius: Radius.card, overflow: 'hidden', backgroundColor: Colors.stoneSoft },
+  // Full-bleed: edge to edge, no rounding
+  pieceLead:  { borderRadius: 0 },
   img:        { width: '100%', height: '100%' },
-  menuBtn:    { position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
   imgSoldOut: { opacity: 0.45 },
-  tileFooter: { position: 'absolute', bottom: Spacing[3], left: Spacing[3], flexDirection: 'row', alignItems: 'center', gap: Spacing[2] },
+  menuBtn:    { position: 'absolute', top: Spacing[2], right: Spacing[2], width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
+  pieceFooter: { position: 'absolute', bottom: Spacing[3], left: Spacing[3], flexDirection: 'row', alignItems: 'center', gap: Spacing[2] },
   purchasedBadge: { width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.accentLime, alignItems: 'center', justifyContent: 'center' },
   soldOutTag:  { height: 22, paddingHorizontal: Spacing[3], borderRadius: Radius.pill, backgroundColor: Colors.surface, justifyContent: 'center' },
   soldOutText: { ...Typography.label, color: Colors.text },
-  empty:      { paddingTop: Spacing[6] },
+  empty:      { paddingHorizontal: Spacing.screen, paddingTop: Spacing[6] },
   emptyBody:  { ...Typography.body, color: Colors.textMuted, maxWidth: 300 },
 });
