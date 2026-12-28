@@ -11,7 +11,8 @@
 --    0.1–0.3, so taste moved the odds by 3–8%. Now the feed is built from
 --    three pools, merged in fixed shares:
 --      • taste (80%):    the products nearest the taste vector, at most
---                        12 per brand (from the nearest 1,000)
+--                        12 per brand unless that leaves it short
+--                        (from the nearest 1,500)
 --      • adjacent (10%): the best-matching quarter of a brand-balanced
 --                        random sample: near the taste, not the nearest
 --      • wildcard (10%): the rest of that sample
@@ -145,12 +146,15 @@ declare
   v_pos     bit(1024);
   v_neg     bit(1024);
   v_nearest text[];
-  -- Taste pool: the nearest 1,000, at most c_brand_cap per brand. Text
-  -- embeddings include the brand name, so a few brands crowd the nearest
-  -- set; without the cap one brand took 56-101 of the 500 in the offline
-  -- eval. 80% of 500 is 400 taste slots, so ≥34 brands fill them.
-  c_nearest   constant int := 1000;
+  -- Taste pool: from the nearest 1,500, each brand's best 12 first; if
+  -- that leaves fewer than c_pool (a narrow taste after the audience
+  -- filter), each brand's 13th, then 14th... in turn until it's full.
+  -- Text embeddings include the brand name, so a few brands crowd the
+  -- nearest set: uncapped, one brand took 56-101 of the 500 in the
+  -- offline eval. 80% of 500 is 400 taste slots; 480 leaves headroom.
+  c_nearest   constant int := 1500;
   c_brand_cap constant int := 12;
+  c_pool      constant int := 480;
   v_per_brand int;
 begin
   if p_taste is not null then
@@ -161,7 +165,7 @@ begin
     -- the first ef_search rows only. Men's and women's products sit close
     -- together in text space, so the audience filter alone can drop half.
     begin
-      perform set_config('hnsw.ef_search', c_nearest::text, true);
+      perform set_config('hnsw.ef_search', '1000', true);  -- pgvector's maximum
     exception when others then
       null;
     end;
@@ -173,7 +177,7 @@ begin
     select array_agg(nn.id) into v_nearest
     from (
       select pn.id from public.products pn
-      where pn.status = 'active'
+      where pn.status = 'active' and pn.embedding_bq is not null
         and not coalesce(pn.brand_id = any(p_excluded_brand_ids), false)
         and not coalesce(pn.category = any(p_never_categories), false)
       order by pn.embedding_bq <~> v_pos
@@ -193,15 +197,18 @@ begin
 
   return query
   with raw as (
-    select nb.id, nb.brand_id, nb.brand, nb.category, nb.styles, nb.embedding_bq, true as near
+    select capped.id, capped.brand_id, capped.brand, capped.category, capped.styles, capped.embedding_bq, true as near
     from (
+    select nb.* from (
       select pr.id, pr.brand_id, pr.brand, pr.category, pr.styles, pr.embedding_bq,
         row_number() over (partition by pr.brand_id order by pr.embedding_bq <~> v_pos) as brand_rank
       from public.products pr
       where pr.id = any(coalesce(v_nearest, '{}'::text[])) and pr.status = 'active'
         and not coalesce(pr.id = any(p_excluded_ids), false)
     ) nb
-    where nb.brand_rank <= c_brand_cap
+    order by greatest(nb.brand_rank, c_brand_cap), nb.brand_rank, nb.embedding_bq <~> v_pos
+    limit c_pool
+  ) capped
     union all
     select s.id, s.brand_id, s.brand, s.category, s.styles, s.embedding_bq, false
     from public.sample_products_by_brand(v_per_brand, p_excluded_brand_ids) s

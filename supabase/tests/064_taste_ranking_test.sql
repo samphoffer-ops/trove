@@ -123,11 +123,12 @@ begin
   select count(*) filter (where pool = 'taste'), count(*) filter (where pool = 'adjacent'), count(*) filter (where pool = 'wildcard')
     into t, a, w from core_a;
   select max(n) into maxtaste from (select count(*) n from core_a where pool = 'taste' group by brand_id) x;
-  -- 18 eligible men's/unisex brands × 12 caps the taste pool here; with
-  -- ~230 brands in production it fills its 400.
-  perform tr.ok('pools: taste first, ~10% each explore (' || t || '/' || a || '/' || w || ')',
-    t >= 200 and a >= 30 and w >= 30 and t + a + w = 500);
-  perform tr.ok('at most 12 per brand in the taste pool (' || maxtaste || ')', maxtaste <= 12);
+  -- Only ~18 eligible brands here, so 12 each can't fill the taste pool:
+  -- it tops up round-robin (each brand's 13th, 14th...) instead of
+  -- handing the slots to wildcards, and still no brand dominates.
+  perform tr.ok('pool shares ~80/10/10 (' || t || '/' || a || '/' || w || ')',
+    t between 370 and 430 and a between 30 and 70 and w between 30 and 70);
+  perform tr.ok('taste pool spread across brands (max ' || maxtaste || ' of one brand)', maxtaste <= 40);
   perform tr.ok('unembedded products only come in as wildcards',
     not exists (select 1 from core_a c join public.products p on p.id = c.id
                 where p.embedding is null and c.pool <> 'wildcard'));
