@@ -10,6 +10,8 @@ import { openProduct } from '@/lib/navigation';
 import { sharedTransitionSource } from '@/lib/sharedTransition';
 import * as haptics from '@/lib/haptics';
 import { BookmarkIcon } from './Icons';
+import { useFeedSlot } from './FeedImpressions';
+import { noteSlot } from '@/lib/impressions';
 
 interface Props {
   product: Product;
@@ -26,9 +28,13 @@ export function ProductCard({ product, saved, onSave, onQuickActions }: Props) {
   // then switch to the image's own dimensions: images are shown exactly as
   // scraped, never cropped to a ratio that's off (intake falls back to 1.25).
   const [aspectRatio, setAspectRatio] = useState(1 / product.ratio);
+  // In the feed: which slot this card is, so the open / save / not-for-me
+  // that follows is credited to it (#226). Elsewhere null, which clears it.
+  const slot = useFeedSlot();
 
   function handleLongPress(e: GestureResponderEvent) {
     if (!onQuickActions) return;
+    noteSlot(product.id, slot);
     haptics.quickActionsOpen();
     const { pageX, pageY } = e.nativeEvent;
     onQuickActions(product, { x: pageX, y: pageY });
@@ -37,7 +43,7 @@ export function ProductCard({ product, saved, onSave, onQuickActions }: Props) {
   return (
     <Pressable
       style={styles.card}
-      onPress={() => openProduct(product.id)}
+      onPress={() => { noteSlot(product.id, slot); openProduct(product.id); }}
       onLongPress={handleLongPress}
       delayLongPress={350}
       accessibilityRole="button"
@@ -60,7 +66,7 @@ export function ProductCard({ product, saved, onSave, onQuickActions }: Props) {
 
         <Pressable
           style={[styles.saveBtn, saved && styles.saveBtnActive]}
-          onPress={() => { haptics.saveToBoard(); onSave(product); }}
+          onPress={() => { haptics.saveToBoard(); noteSlot(product.id, slot); onSave(product); }}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel={saved ? 'Saved' : 'Save'}

@@ -337,7 +337,10 @@ At launch scale, a classic split test (half the users get version A, half get B)
 | Not for me | `not_interested` + `events(not_for_me)` | Product excluded; brand −3 (soft); embedding **not** used |
 | Brand follow | `brand_follows` | Yes (25 newest ×3); "Just in" ordering |
 | User follow | `follows` | Only the Following tab, not ranking |
-| Impressions, dwell, position, skips | **Not logged** | — |
+| Impressions (feed id, position, section) | `impressions` (063, #226) | Not yet |
+| Dwell | `events(dwell)`, `properties.ms` (063, #226) | Not yet |
+| Feed id on open / save / not-for-me / dwell / click-out | `events.properties.feed_id` (#226) | Join key |
+| Skips | **Not logged** (derive from impressions with no action) | — |
 | Onboarding yes/no, never-show | Yes answers only, as tags | Tags +1 only |
 
 `events.type` is constrained to the four types above, so 0.1 needs a migration to add `impression` and `dwell` (and a batched insert path for impressions).

@@ -16,7 +16,9 @@
 export type ActiveProduct = { id: string; url: string };
 
 // via is set only for shared links; u is then the sharer, not the tapper.
-export type ClickOut = { userId: string; productId: string; url: string; via?: 'share' };
+// feedId is the app's feed request id (f=, #226) when the tap started from
+// a feed card, so the click-out joins to that feed's impressions.
+export type ClickOut = { userId: string; productId: string; url: string; via?: 'share'; feedId?: string };
 
 export type Deps = {
   // Returns the product only if it exists and is active, else null.
@@ -114,6 +116,8 @@ export function createHandler(deps: Deps) {
     if (req.method === 'GET' && UUID.test(userId)) {
       const click: ClickOut = { userId, productId: product.id, url: destination };
       if (params.get('s') === 'share') click.via = 'share';
+      const feedId = params.get('f') ?? '';
+      if (UUID.test(feedId)) click.feedId = feedId;
       deps.defer(
         deps.logClickOut(click)
           .catch(e => console.error('[go] click_out not logged:', e)),

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, LayoutChangeEvent, Share, useWindowDimensions, type ViewInstance } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator, LayoutChangeEvent, Share, AppState, useWindowDimensions, type ViewInstance } from 'react-native';
 import { router } from 'expo-router';
 import Animated, {
   useSharedValue,
@@ -27,6 +27,8 @@ import { getClickOutUrl } from '@/lib/clickOut';
 import { goBack, openExternal, openSaveSheet } from '@/lib/navigation';
 import { Rect, setSourceHidden } from '@/lib/sharedTransition';
 import * as haptics from '@/lib/haptics';
+import { logEvent } from '@/lib/events';
+import { createDwellTimer } from '@/lib/impressionCore';
 
 // Hero drifts at 30% of scroll speed. Subtle on purpose (spec §5).
 const PARALLAX = 0.3;
@@ -91,6 +93,16 @@ export function ProductDetailContent({ productId, topInset = 0, bottomInset = 0,
   ), [animated, reduceMotion, source, frame, heroHeight]);
 
   useEffect(() => { fetchProducts(); }, []);
+
+  // Dwell (#226): how long this page is open while the app is in front.
+  // Sent when the page closes, and when the app goes to the background so
+  // the time isn't lost if it's never reopened. Carries the feed slot the
+  // product was opened from, when it was.
+  useEffect(() => {
+    const dwell = createDwellTimer(Date.now, ms => logEvent('dwell', productId, { properties: { ms } }));
+    const sub = AppState.addEventListener('change', state => (state === 'active' ? dwell.resume() : dwell.pause()));
+    return () => { sub.remove(); dwell.pause(); };
+  }, [productId]);
 
   const storeProduct = getProductById(productId);
 
