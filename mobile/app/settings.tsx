@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, TextInput } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, TextInput, Switch } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -10,6 +10,9 @@ import { ChevronLeftIcon } from '@/components/Icons';
 import { WebFrame } from '@/components/WebFrame';
 import { goBack } from '@/lib/navigation';
 import { useCountry } from '@/store/useCurrencyStore';
+import { useProductsStore } from '@/store/useProductsStore';
+import { fetchShowAllAudiences, setShowAllAudiences } from '@/lib/tasteAnswers';
+import * as haptics from '@/lib/haptics';
 
 const ADMIN_EMAIL = 'samphoffer@gmail.com';
 
@@ -22,6 +25,27 @@ export default function Settings() {
   const [adminRunning, setAdminRunning] = useState(false);
   const [quickAddUrl, setQuickAddUrl] = useState('');
   const isAdmin = user?.email === ADMIN_EMAIL;
+  // "Show me everything" (#225): off hides brands made for an audience you
+  // don't shop for (Edit profile → Shop for); on brings them back.
+  const [showAll, setShowAll] = useState(false);
+  const fetchProducts = useProductsStore(s => s.fetchProducts);
+
+  useEffect(() => {
+    if (user) fetchShowAllAudiences(user.id).then(setShowAll);
+  }, [user]);
+
+  async function toggleShowAll(next: boolean) {
+    if (!user) return;
+    haptics.onboardingSelect();
+    setShowAll(next);
+    const { error } = await setShowAllAudiences(user.id, next);
+    if (error) {
+      setShowAll(!next);
+      notify('Couldn\'t save that', error);
+      return;
+    }
+    fetchProducts({ force: true });
+  }
 
   // Accepts a bare domain or a full pasted URL (with protocol, www, a path,
   // query string...) and reduces it to what catalog-intake expects.
@@ -267,6 +291,29 @@ export default function Settings() {
           <Text style={styles.linkText}>Country</Text>
           <Text style={styles.valueText}>{country.name} · {country.currency}</Text>
         </Pressable>
+        <Pressable
+          style={[styles.linkRow, styles.valueRow]}
+          onPress={() => toggleShowAll(!showAll)}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: showAll }}
+          accessibilityLabel="Show me everything"
+          accessibilityHint="Includes brands outside what you shop for"
+        >
+          <View style={styles.switchText}>
+            <Text style={styles.linkText}>Show me everything</Text>
+            <Text style={styles.switchCaption}>
+              {showAll ? 'Every brand, whoever it\'s made for.' : 'Only brands for what you shop for.'}
+            </Text>
+          </View>
+          <Switch
+            value={showAll}
+            onValueChange={toggleShowAll}
+            trackColor={{ true: Colors.accentLime, false: Colors.border }}
+            ios_backgroundColor={Colors.border}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+          />
+        </Pressable>
         <Pressable style={styles.linkRow} onPress={() => router.push('/notifications')}>
           <Text style={styles.linkText}>Notifications</Text>
         </Pressable>
@@ -378,6 +425,8 @@ const styles = StyleSheet.create({
   linkText:    { ...Typography.body, color: Colors.text },
   valueRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   valueText:   { ...Typography.body, color: Colors.textMuted },
+  switchText:  { flex: 1, paddingRight: Spacing[4] },
+  switchCaption: { ...Typography.caption, color: Colors.textMuted, marginTop: 2 },
   deleteBtn:   { paddingVertical: 14, alignItems: 'center', marginTop: Spacing[1] },
   deleteText:  { ...Typography.cardTitle, color: Colors.textMuted },
   signOutBtn:  { paddingVertical: 14, alignItems: 'center' },
