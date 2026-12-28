@@ -31,12 +31,15 @@ Deno.serve(createHandler({
     if (error) throw error;
     return !!data;
   },
-  logClickOut: async ({ userId, productId, url, via }) => {
+  logClickOut: async ({ userId, productId, url, via, feedId }) => {
+    const properties: Record<string, string> = { url, source: 'go' };
+    if (via) properties.via = via;
+    if (feedId) properties.feed_id = feedId;
     const { error } = await admin.from('events').insert({
       user_id:    userId,
       type:       'click_out',
       product_id: productId,
-      properties: via ? { url, source: 'go', via } : { url, source: 'go' },
+      properties,
     });
     // A u= that isn't a real user fails the FK and is dropped here.
     if (error) throw error;

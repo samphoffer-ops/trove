@@ -5,6 +5,7 @@ import { Product } from '@/types';
 import { Colors, Typography, Spacing, DisplayScaling } from '@/lib/theme';
 import { WEB_CONTENT_MAX_WIDTH } from './WebFrame';
 import { ProductCard } from './ProductCard';
+import { ImpressionCell, type BlockRootProps } from './FeedImpressions';
 
 // How far the stacked column drifts against the lead product while the block
 // crosses the screen. Subtle on purpose (docs/design-spec.md §5).
@@ -35,13 +36,15 @@ interface Props {
   isSaved:  (id: string) => boolean;
   onSave:   (product: Product) => void;
   onQuickActions: (product: Product, anchor: { x: number; y: number }) => void;
+  // The feed's impression tracking (FeedImpressions.tsx) measures this root.
+  rootProps?: BlockRootProps;
 }
 
 // Editorial bento block (§7 Feed): an oversized serif header naming the
 // mini-edit, one lead product at ~60% width and two stacked beside it.
 // Breaks the grid on purpose. Must be a direct child of the feed's scroll
 // content so its layout y is a scroll offset.
-export function EditorialBento({ title, products, scrollY, isSaved, onSave, onQuickActions }: Props) {
+export function EditorialBento({ title, products, scrollY, isSaved, onSave, onQuickActions, rootProps }: Props) {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [blockY, setBlockY] = useState(0);
@@ -50,6 +53,7 @@ export function EditorialBento({ title, products, scrollY, isSaved, onSave, onQu
 
   function handleLayout(e: LayoutChangeEvent) {
     setBlockY(e.nativeEvent.layout.y);
+    rootProps?.onLayout(e);
   }
 
   // Images themselves are never transformed; the stacked column moves as a
@@ -66,7 +70,9 @@ export function EditorialBento({ title, products, scrollY, isSaved, onSave, onQu
   });
 
   const card = (p: Product) => (
-    <ProductCard product={p} saved={isSaved(p.id)} onSave={onSave} onQuickActions={onQuickActions} />
+    <ImpressionCell productId={p.id}>
+      <ProductCard product={p} saved={isSaved(p.id)} onSave={onSave} onQuickActions={onQuickActions} />
+    </ImpressionCell>
   );
 
   let row: React.ReactNode;
@@ -97,16 +103,14 @@ export function EditorialBento({ title, products, scrollY, isSaved, onSave, onQu
       <View style={styles.row}>
         <View style={styles.lead}>{card(lead)}</View>
         <Animated.View style={[styles.stacked, stackedStyle]}>
-          {stacked.map(p => (
-            <ProductCard key={p.id} product={p} saved={isSaved(p.id)} onSave={onSave} onQuickActions={onQuickActions} />
-          ))}
+          {stacked.map(p => <View key={p.id}>{card(p)}</View>)}
         </Animated.View>
       </View>
     );
   }
 
   return (
-    <View style={styles.block} onLayout={handleLayout}>
+    <View ref={rootProps?.ref} style={styles.block} onLayout={handleLayout}>
       <View style={[styles.rule, styles.ruleTop]} />
       <Text {...DisplayScaling} style={styles.title} accessibilityRole="header">{title}</Text>
       {row}

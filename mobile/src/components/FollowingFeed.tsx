@@ -1,5 +1,5 @@
-import { ReactElement, useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, FlatList, ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, FlatList, ActivityIndicator, RefreshControl, ScrollView, useWindowDimensions, type ListViewToken } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { supabase } from '@/lib/supabase';
@@ -7,6 +7,8 @@ import { fetchFollowingFeed, groupFeed, FeedEntry, FeedActor } from '@/lib/follo
 import { BoardBento } from '@/components/BoardBento';
 import { productPlaceholder } from '@/lib/placeholder';
 import { openProduct } from '@/lib/navigation';
+import { logImpression, newFeedId, noteSlot, FeedSlot } from '@/lib/impressions';
+import { MIN_VISIBLE_FRACTION, MIN_VISIBLE_MS } from '@/lib/impressionCore';
 import { usePriceFormatter } from '@/store/useCurrencyStore';
 import { Colors, Radius, Typography, Spacing, DisplayScaling, Animation } from '@/lib/theme';
 import { Product } from '@/types';
@@ -34,6 +36,9 @@ function timeAgo(iso: string) {
 /** height / width, as stored on products; 1.25 (4:5) when unknown. */
 const ratioOf = (p: Product) => (p.ratio && p.ratio > 0 ? p.ratio : 1.25);
 
+// Same rule as the main feed (#226): half on screen for half a second.
+const VIEWABILITY = { itemVisiblePercentThreshold: MIN_VISIBLE_FRACTION * 100, minimumViewTime: MIN_VISIBLE_MS };
+
 export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement; topInset?: number }) {
   const [rows, setRows] = useState<Parameters<typeof groupFeed>[0]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -42,6 +47,10 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
   const [loadingMore, setLoadingMore] = useState(false);
   const [followsAnyone, setFollowsAnyone] = useState(true);
   const request = useRef(0);
+  // One feed id per load (#226); pages from loadMore share it, positions
+  // carry on from the page before.
+  const feedId = useRef(newFeedId());
+  const logged = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     const n = ++request.current;
@@ -51,6 +60,7 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
         supabase.auth.getSession().then(r => r.data.session?.user.id ?? null),
       ]);
       if (n !== request.current) return;
+      feedId.current = newFeedId();
       setRows(page);
       setCursor(next);
       setState('ready');
@@ -94,8 +104,44 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
     }
   }
 
-  const entries = groupFeed(rows);
+  const entries = useMemo(() => groupFeed(rows), [rows]);
   const isEmpty = state === 'ready' && entries.length === 0;
+
+  // Each product's slot: position counts pieces, in feed order.
+  const slots = useMemo(() => {
+    const map = new Map<string, FeedSlot>();
+    let position = 0;
+    for (const e of entries) {
+      if (e.kind === 'board') continue;
+      for (const p of e.products) {
+        if (!map.has(p.id)) map.set(p.id, { feedId: feedId.current, position: position++, section: 'following' });
+      }
+    }
+    return map;
+  }, [entries]);
+  const slotOf = useCallback((id: string) => slots.get(id) ?? null, [slots]);
+
+  // A strip scrolls sideways, so only the pieces that start on screen count.
+  const { width } = useWindowDimensions();
+  const latest = useRef({ slotOf, width });
+  latest.current = { slotOf, width };
+  const onViewableItemsChanged = useRef(({ changed }: { changed: ListViewToken[] }) => {
+    const { slotOf, width } = latest.current;
+    for (const token of changed) {
+      const entry = token.item as FeedEntry;
+      if (!token.isViewable || entry.kind === 'board') continue;
+      let x = Spacing.screen;
+      for (const p of entry.products) {
+        if (x >= width) break;
+        x += (entry.products.length === 1 ? width : STRIP_HEIGHT / ratioOf(p)) + Spacing.gutter;
+        const slot = slotOf(p.id);
+        const key = slot && `${slot.feedId}:${p.id}`;
+        if (!slot || !key || logged.current.has(key)) continue;
+        logged.current.add(key);
+        logImpression(p.id, slot);
+      }
+    }
+  }).current;
 
   if (isEmpty || state === 'error') {
     return (
@@ -131,7 +177,9 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
       keyExtractor={e => e.key}
       ListHeaderComponent={header}
       contentContainerStyle={[styles.content, { paddingTop: topInset }]}
-      renderItem={({ item }) => <Entry entry={item} />}
+      renderItem={({ item }) => <Entry entry={item} slotOf={slotOf} />}
+      viewabilityConfig={VIEWABILITY}
+      onViewableItemsChanged={onViewableItemsChanged}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       onEndReached={loadMore}
       onEndReachedThreshold={0.6}
@@ -163,7 +211,7 @@ function Byline({ actor, action, target, onTarget, at }: { actor: FeedActor; act
   );
 }
 
-function Entry({ entry }: { entry: FeedEntry }) {
+function Entry({ entry, slotOf }: { entry: FeedEntry; slotOf: (id: string) => FeedSlot | null }) {
   const formatPrice = usePriceFormatter();
 
   if (entry.kind === 'board') {
@@ -194,12 +242,12 @@ function Entry({ entry }: { entry: FeedEntry }) {
         at={entry.at}
       />
       {entry.products.length === 1 ? (
-        <Piece product={first} style={[styles.single, { aspectRatio: 1 / ratioOf(first) }]} label={formatPrice(first)} />
+        <Piece product={first} slot={slotOf(first.id)} style={[styles.single, { aspectRatio: 1 / ratioOf(first) }]} label={formatPrice(first)} />
       ) : (
         // Runs edge to edge, so the next piece peeks in at the screen's edge.
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.stripScroll} contentContainerStyle={styles.strip} scrollsToTop={false}>
           {entry.products.map(p => (
-            <Piece key={p.id} product={p} style={{ height: STRIP_HEIGHT, width: STRIP_HEIGHT / ratioOf(p) }} label={formatPrice(p)} />
+            <Piece key={p.id} product={p} slot={slotOf(p.id)} style={{ height: STRIP_HEIGHT, width: STRIP_HEIGHT / ratioOf(p) }} label={formatPrice(p)} />
           ))}
         </ScrollView>
       )}
@@ -207,9 +255,9 @@ function Entry({ entry }: { entry: FeedEntry }) {
   );
 }
 
-function Piece({ product, style, label }: { product: Product; style: object; label: string }) {
+function Piece({ product, slot, style, label }: { product: Product; slot: FeedSlot | null; style: object; label: string }) {
   return (
-    <Pressable onPress={() => openProduct(product.id)} accessibilityRole="button" accessibilityLabel={`${product.brand} ${product.name}`}>
+    <Pressable onPress={() => { noteSlot(product.id, slot); openProduct(product.id); }} accessibilityRole="button" accessibilityLabel={`${product.brand} ${product.name}`}>
       <View style={[styles.frame, style]}>
         <Image
           source={{ uri: product.image }}
