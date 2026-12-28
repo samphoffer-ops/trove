@@ -1,6 +1,6 @@
 // deno test supabase/functions/catalog-intake/linkcheck_test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { checkImage, checkPage, checkProduct, checkProducts } from './linkcheck.ts';
+import { checkImage, checkPage, checkProduct, checkProducts, HEADERS } from './linkcheck.ts';
 
 type Route = { status: number; finalUrl?: string; type?: string; headStatus?: number; throws?: string };
 
@@ -94,4 +94,15 @@ Deno.test('protocol-relative image URLs are fetched over https', async () => {
   const { fetchFn, calls } = stub({ 'https://cdn.test/a.jpg': { status: 200, type: 'image/jpeg' } });
   assertEquals((await checkImage(fetchFn, '//cdn.test/a.jpg')).verdict, 'ok');
   assertEquals(calls, ['HEAD https://cdn.test/a.jpg']);
+});
+
+Deno.test('asks with a real Accept-Language, not the "*" Deno sends by default', async () => {
+  const seen: HeadersInit[] = [];
+  const fetchFn = (_url: string, init: RequestInit) => {
+    seen.push(init.headers!);
+    return Promise.resolve(new Response('x', { status: 200 }));
+  };
+  await checkPage(fetchFn, P);
+  assertEquals(new Headers(seen[0]).get('accept-language'), 'en-US,en;q=0.9');
+  assertEquals(HEADERS['Accept-Language'].includes('*'), false);
 });
