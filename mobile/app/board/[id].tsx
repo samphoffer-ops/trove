@@ -311,7 +311,7 @@ function Piece({ item, width, height, crop, soldOut, showPurchased, canEdit, onP
         onLoad={({ source }) => onImageLoad(item.id, source.width, source.height)}
       />
       {(purchased || soldOut) && (
-        <View style={styles.pieceFooter} pointerEvents="none">
+        <View style={[styles.pieceFooter, crop && styles.leadInset]} pointerEvents="none">
           {purchased && (
             <View style={styles.purchasedBadge}>
               <CheckIcon color={Colors.text} size={11} />
@@ -325,7 +325,7 @@ function Piece({ item, width, height, crop, soldOut, showPurchased, canEdit, onP
         </View>
       )}
       {canEdit && (
-        <Pressable style={styles.menuBtn} onPress={onMenu} hitSlop={10} accessibilityRole="button" accessibilityLabel="Options">
+        <Pressable style={[styles.menuBtn, crop && styles.leadMenuInset]} onPress={onMenu} hitSlop={10} accessibilityRole="button" accessibilityLabel="Options">
           <DotsIcon size={14} />
         </Pressable>
       )}
@@ -353,6 +353,9 @@ const styles = StyleSheet.create({
   img:        { width: '100%', height: '100%' },
   imgSoldOut: { opacity: 0.45 },
   menuBtn:    { position: 'absolute', top: Spacing[2], right: Spacing[2], width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
+  // The lead runs edge to edge, so its labels sit at the page margin.
+  leadInset:     { left: Spacing.screen, bottom: Spacing[5] },
+  leadMenuInset: { right: Spacing.screen, top: Spacing[4] },
   pieceFooter: { position: 'absolute', bottom: Spacing[3], left: Spacing[3], flexDirection: 'row', alignItems: 'center', gap: Spacing[2] },
   purchasedBadge: { width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.accentLime, alignItems: 'center', justifyContent: 'center' },
   soldOutTag:  { height: 22, paddingHorizontal: Spacing[3], borderRadius: Radius.pill, backgroundColor: Colors.surface, justifyContent: 'center' },
