@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, FadeInLeft, FadeInRight, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { ONBOARDING_STEPS, type OnboardingStep } from '@/data/products';
-import { useAuthStore } from '@/store/useAuthStore';
+import { useAuthStore, type OnboardingAnswers } from '@/store/useAuthStore';
 import { Colors, Radius, Typography, Spacing, Animation } from '@/lib/theme';
 import * as haptics from '@/lib/haptics';
 import { WebFrame } from '@/components/WebFrame';
@@ -14,8 +14,8 @@ import { NeverShowStep } from '@/components/onboarding/NeverShowStep';
 import { ImagePicksStep } from '@/components/onboarding/ImagePicksStep';
 import { Reveal } from '@/components/onboarding/Reveal';
 
-// Everything the user answers, kept whole so #25 can persist all of it.
-// Today only the positive signals reach the profile; see toTasteProfile().
+// Everything the user answers. The tags go to the profile (toTasteProfile);
+// the answers themselves go to taste_answers (toAnswers), for ranking.
 type Selections = {
   neverShow: { styles: string[]; categories: string[] };
   imageAnswers: Record<string, boolean>; // product id → yes/no
@@ -23,9 +23,8 @@ type Selections = {
 
 const EMPTY: Selections = { neverShow: { styles: [], categories: [] }, imageAnswers: {} };
 
-// The current profile columns only take positive brands/styles/categories, so
+// The profile's tag columns only take positive brands/styles/categories, so
 // they're derived from the "yes" image picks, minus anything never-shown.
-// Never-show and the "no" answers are dropped until #25 adds a place for them.
 function toTasteProfile({ neverShow, imageAnswers }: Selections) {
   const liked = imageProducts().filter(p => imageAnswers[p.id]);
   const styles = new Set(liked.flatMap(p => p.styles));
@@ -33,6 +32,17 @@ function toTasteProfile({ neverShow, imageAnswers }: Selections) {
   neverShow.styles.forEach(s => styles.delete(s));
   neverShow.categories.forEach(c => categories.delete(c));
   return { brands: [], styles: [...styles], categories: [...categories] };
+}
+
+// Yes/no per pick and never-show, as ranking reads them (#224).
+function toAnswers({ neverShow, imageAnswers }: Selections): OnboardingAnswers {
+  const answered = Object.entries(imageAnswers);
+  return {
+    yes: answered.filter(([, yes]) => yes).map(([id]) => id),
+    no: answered.filter(([, yes]) => !yes).map(([id]) => id),
+    neverShowStyles: neverShow.styles,
+    neverShowCategories: neverShow.categories,
+  };
 }
 
 function imageProducts() {
@@ -72,7 +82,7 @@ export default function Onboarding() {
   // Write while the reveal plays; the feed waits for it so index.tsx's
   // onboarding_completed_at check doesn't bounce the user back here.
   function finish(final: Selections) {
-    saving.current = completeOnboarding(toTasteProfile(final));
+    saving.current = completeOnboarding(toTasteProfile(final), toAnswers(final));
     setRevealing(true);
   }
 
