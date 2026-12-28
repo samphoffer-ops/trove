@@ -160,7 +160,8 @@ export default function BoardDetail() {
           {!board.is_public ? 'Private  ·  ' : ''}
           {items.length > 0 && items.every(i => soldOut.has(i.product_id))
             ? 'All sold out'
-            : `${formatMoney(total, totalCurrency)} total`}
+            // Each item's price is the snapshot from when it was saved (#36).
+            : `${formatMoney(total, totalCurrency)} total at time of listing`}
         </Text>
 
         {items.length === 0 ? (
