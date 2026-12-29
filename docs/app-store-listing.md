@@ -34,7 +34,7 @@ rejection-and-resubmit cycle.
 | Swimwear (mature or suggestive themes) | **None.** |
 | Country as Coarse Location | **No.** |
 | Sentry "Prevent Storing of IP Addresses" | **On** (Sam, 2026-12-29). |
-| Affiliate disclosure in the description | Keep the draft paragraph **if Skimlinks is live before submission**, that is, the publisher account is approved and `SKIMLINKS_PUBLISHER_ID` is set for the `go` function. If it isn't, remove the commission paragraph and the matching line from the review notes. Nothing is earned until it's live. |
+| Affiliate disclosure in the description | **Removed.** Sam's rule was to keep it only if affiliate links were live before submission, and they won't be. Skimlinks rejected Trove's application (2026-06-28). `SKIMLINKS_PUBLISHER_ID` is unset, and a production `go` redirect returns the raw brand URL (checked 2026-12-29). Restore the paragraph in a later listing update once a partner is live. Sovrn Commerce is the recommended route after launch; see `affiliate-status-2026-12-29.md` in the session notes. |
 | Screenshots | **Six**, captioned, iPhone 6.9" only (1320×2868; `supportsTablet` is false): onboarding, feed, product detail, boards, board detail, and a DM thread between demo accounts. The 780×1688 captures in `mobile/assets/screenshots/` are too small to upload. |
 | Demo account | A **seed script** sets up the boards, follows and a DM thread. Sam creates the email login and sets its password; the password goes only into App Store Connect. |
 
@@ -42,7 +42,6 @@ rejection-and-resubmit cycle.
 
 - [ ] Name and subtitle chosen; name confirmed free in App Store Connect (#37)
 - [ ] Privacy policy text approved and live (#19)
-- [ ] Skimlinks live, or commission paragraph removed (see above)
 - [ ] Six screenshots built and uploaded (#38)
 - [ ] Demo account created and seeded; review notes entered (#42)
 - [ ] TestFlight build tested (#44)
@@ -98,10 +97,6 @@ their words.
 > Send a piece to a friend, or talk it over, in messages. You can report or block anyone
 > from any conversation or profile.
 >
-> Trove earns a commission from some brands when you buy through it. It doesn't change
-> what you pay, and it doesn't change what you see: the feed is ranked to your taste,
-> not to who pays.
->
 > In Trove
 > • A feed ranked to your taste
 > • Boards, public or private
@@ -126,7 +121,6 @@ What each claim rests on:
 | Local-currency prices | `026_country_picker.sql`, `024_us_pricing_and_catalog_coverage.sql`, `mobile/app/country.tsx` |
 | Price-drop alerts | `059_price_drop_alerts.sql`, `supabase/functions/price-drop-alerts/` |
 | Messages, report, block | `035_dm_threads.sql`, `048_dm_report_block.sql`, `docs/moderation.md` |
-| Commission, same price | Skimlinks wrapping in `go/handler.ts` (`affiliateUrl`). Affiliate links don't change the shopper's price. #20 drafts the full disclosure. |
 | Apple, Google, email sign-in | `mobile/src/lib/appleAuth.ts`, `mobile/src/lib/googleAuth.ts`, `mobile/app/(auth)/` |
 | Delete account from Settings | `confirmDeleteAccount` in `mobile/app/settings.tsx`; `supabase/functions/delete-account/` |
 
@@ -167,10 +161,11 @@ it shares no user or device identifier with ad networks or data brokers.
 
 - There are no ad SDKs and no IDFA access (`mobile/package.json`; no
   `NSUserTrackingUsageDescription` in `mobile/app.json`).
-- Click-outs go to Skimlinks with the **product id only** (`xcust` in
-  `affiliateUrl`, `supabase/functions/go/handler.ts`). The Trove user id (`u`) stays
-  in Trove's own `events` table and isn't passed on. The redirect also sends
-  `Referrer-Policy: no-referrer`.
+- Click-outs go straight to the brand's site: no affiliate partner is live, so
+  `affiliateUrl` in `supabase/functions/go/handler.ts` returns the raw URL. The Trove
+  user id (`u`) stays in Trove's own `events` table and isn't passed on. The redirect
+  also sends `Referrer-Policy: no-referrer`. When a partner goes live, it should get the
+  product id only, and this answer still holds.
 
 So **no App Tracking Transparency prompt** is needed.
 
@@ -226,14 +221,14 @@ places. They belong to #19 and aren't changed here.
 
 1. Says it collects **search queries**. It doesn't.
 2. Names only Supabase as a provider. It leaves out **Sentry** (crash reports),
-   **Skimlinks** (affiliate redirects), **Apple and Google** (sign-in) and **Expo / Apple
+   **Apple and Google** (sign-in) and **Expo / Apple
    Push Notification service** (push tokens).
 3. Doesn't mention **profile photos and board covers**, **push tokens**, **country**, or
    **private boards** ("Your … boards … are visible to other Trove users" is no longer
    true for private ones; `060_board_privacy.sql`).
 4. Says to delete your account from **Profile → Delete Account**. It's in **Settings**.
-5. Says affiliate partners get **"anonymized click data"**. More precisely, they get the
-   product id, and the shopper's browser connects to Skimlinks directly.
+5. Says affiliate partners get **"anonymized click data"**. No affiliate partner is live
+   at launch, so the policy shouldn't name one or describe data sent to one.
 6. Says deletion removes profile, boards, saves and social connections. It also removes
    messages, events, product views and push tokens, through `on delete cascade`
    (`delete-account/index.ts`, `031_events.sql`, `035_dm_threads.sql`, `052_push_tokens.sql`).
@@ -265,7 +260,7 @@ January 12, 2027). Source: [App Store Connect Help, age ratings](https://develop
 | Social Media | **Yes** (Decision, below) | The Following feed spreads people's saves and new public boards to everyone who follows them (`057_following_feed.sql`). |
 | Social Media Disabled for Users Under 13 | No | No age check exists. |
 | Shared Location | No | No location sharing. |
-| Advertising | No | No ads or sponsored placement. Affiliate links aren't ads. |
+| Advertising | No | No ads or sponsored placement. No affiliate links at launch either. |
 
 ### Content (all "None")
 
