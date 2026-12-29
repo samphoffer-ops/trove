@@ -17,6 +17,11 @@ on:
   schedule:
     - cron: '0 14 * * 1' # Mondays, 14:00 UTC
   workflow_dispatch:
+    inputs:
+      domains:
+        description: 'Optional: hand-picked domains (space or comma separated). Skips discovery and sends just these to catalog-intake.'
+        required: false
+        default: ''
 
 env:
   SUPABASE_URL: https://xxyserlkigllpmtxzlsa.supabase.co
@@ -35,7 +40,18 @@ jobs:
 
       - name: Discover candidate brand domains
         id: discover
+        env:
+          HAND_PICKED: ${{ github.event.inputs.domains }}
         run: |
+          # A manual run with hand-picked domains skips Exa discovery and
+          # feeds exactly those domains through the same batched intake.
+          if [ -n "$HAND_PICKED" ]; then
+            printf '%s\n' $(echo "$HAND_PICKED" | tr ',' ' ') \
+              | jq -R 'select(length > 0)' | jq -s '{candidates: map({domain: .}), found_new: length}' > discover.json
+            cat discover.json
+            echo "found=$(jq '.found_new' discover.json)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           curl -s -X POST "$SUPABASE_URL/functions/v1/discover-brands" \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             -H "x-cron-secret: $CATALOG_CRON_SECRET" \
