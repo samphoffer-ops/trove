@@ -11,7 +11,7 @@ Every third-party service Trove depends on, where its credentials live, and what
 | **Frankfurter** (frankfurter.dev) | Daily ECB exchange rates — converts prices for stores with no US-market pricing, cached in the `fx_rates` table | none (free, no API key) | — | `supabase/functions/catalog-intake/index.ts` (`getUsdRates`) |
 | **Scheduled catalog jobs** | Lets the GitHub workflows call `catalog-intake` and `discover-brands`; the anon key alone gets 401 (pg_cron's `refresh_next` and `check_links` pokes stay open) | `CATALOG_CRON_SECRET` (random, sent as the `x-cron-secret` header) | Same value in two places: Supabase Dashboard → Edge Functions → Secrets, and GitHub repo → Settings → Secrets → Actions | `supabase/functions/_shared/catalog-auth.ts`; `.github/workflows/backfill-catalog.yml`, `backfill-embeddings.yml`, `refresh-products.yml`, `discover-brands.yml` |
 | **Skimlinks** | Affiliate link wrapping on outbound "Shop now" taps — monetization | `SKIMLINKS_PUBLISHER_ID` | Edge Function secret | `supabase/functions/go/handler.ts` |
-| **GitHub Pages** | Hosts the web build at shoptrove.app | none (public deploy, no API key) | `.github/workflows/deploy.yml` | Auto-deploys on every push to `main` |
+| **Vercel** | Hosts the web build at shoptrove.app (DNS at Squarespace) | none in the repo; project in Sam's Vercel account | `mobile/vercel.json`, `mobile/scripts/build-web.mjs`, `docs/website-hosting.md` | Auto-deploys `main` to production and builds a preview for every PR |
 
 ## Pipeline relationship (Exa + Anthropic + Voyage + Supabase)
 

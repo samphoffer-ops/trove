@@ -29,7 +29,7 @@ const copies = [];
 })(dist);
 
 copyFileSync(join(dist, '+not-found.html'), join(dist, '404.html'));
-// GitHub Pages leftover; Vercel doesn't use it.
+// Old GitHub Pages file, in case it comes back; Vercel doesn't use it.
 if (existsSync(join(dist, 'CNAME'))) rmSync(join(dist, 'CNAME'));
 
 console.log(`build-web: dynamic route shells ${copies.join(', ')}; 404.html written`);

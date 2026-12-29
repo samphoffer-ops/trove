@@ -2,7 +2,7 @@
 
 shoptrove.app is the Expo web build of `mobile/`. It has the marketing pages
 (home, features, about, FAQ, contact, privacy policy, terms) and the signed-in
-desktop app. It was on GitHub Pages and now moves to Vercel (#252).
+desktop app. It moved from GitHub Pages to Vercel on 2026-12-29 (#252).
 
 - Build: `mobile/scripts/build-web.mjs`, configured in `mobile/vercel.json`.
 - Words and images: `mobile/content/site.json` and `mobile/public/site/`. See
@@ -80,10 +80,13 @@ Tell Claude when it's done. Claude then checks:
 - `https://www.shoptrove.app` redirects to `https://shoptrove.app`.
 - Sending a test email to a shoptrove.app address still arrives.
 
-Then retire GitHub Pages in a follow-up PR: delete `.github/workflows/deploy.yml`
-and `mobile/public/CNAME`. In GitHub → repo Settings → Pages, remove the custom
+Cutover done 2026-12-29: DNS checked on Google, Cloudflare and Squarespace
+resolvers, MX/SPF/verification unchanged, all URLs 200 from Vercel with a Let's
+Encrypt certificate. GitHub Pages was then retired: `.github/workflows/deploy.yml`
+and `mobile/public/CNAME` deleted. Remaining for Sam: in GitHub → repo Settings → Pages, remove the custom
 domain and set Source to **None**.
 
 ## Rolling back
 Put the four `185.199.108–111.153` A records back and delete the Vercel A and `www`
-records. GitHub Pages still serves the last build until it is retired.
+records, and redeploy GitHub Pages from the last commit that had
+`.github/workflows/deploy.yml`. Vercel's dashboard can also roll back to any earlier deployment.
