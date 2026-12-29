@@ -55,3 +55,15 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # In-app account deletion (#19). The app calls it as "smooth-api", the
+      # name the dashboard gave it (useAuthStore.ts), so the code in
+      # delete-account/ is deployed under that name. JWT check stays on: the
+      # app calls it with the signed-in user's session.
+      - name: Deploy delete-account (as smooth-api)
+        run: |
+          cp -r supabase/functions/delete-account supabase/functions/smooth-api
+          supabase functions deploy smooth-api --project-ref xxyserlkigllpmtxzlsa --use-api --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
