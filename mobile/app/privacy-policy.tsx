@@ -29,7 +29,7 @@ export default function PrivacyPolicy() {
             'We use your account information to run your account, your boards, and the social features you choose to use: following, messages and sharing. ' +
             'We use your activity, together with everyone else\u2019s, to understand how Trove is used and to improve it. ' +
             'We use crash reports only to find and fix problems in the app.\n\n' +
-            'When you tap through to shop a product, Trove sends you to the brand\u2019s website through an affiliate link, which may earn Trove a commission if you buy. We record that you tapped through, but we don\u2019t see your payment details or what you buy on the brand\u2019s site.\n\n' +
+            'When you tap through to shop a product, Trove opens the brand\u2019s website in your browser. We record that you tapped through, but we don\u2019t see your payment details or what you buy on the brand\u2019s site.\n\n' +
             'We don\u2019t use your information for advertising, and we don\u2019t track you across other companies\u2019 apps or websites.',
         },
         {
@@ -38,9 +38,10 @@ export default function PrivacyPolicy() {
             'We don\u2019t sell your personal information. We use these service providers to run Trove, and each gets only what it needs:\n\n' +
             'Supabase hosts our database, file storage and servers. It stores your account and app data, including photos you upload, on our behalf.\n\n' +
             'Sentry receives crash reports. We remove your account details, email addresses and web addresses\u2019 query strings from reports before they leave your device, and Sentry doesn\u2019t store your IP address.\n\n' +
-            'Skimlinks runs our affiliate links. When you tap through to shop, your browser goes to Skimlinks, which forwards you to the brand\u2019s site. Skimlinks receives the product\u2019s link and Trove\u2019s product id so a sale can be credited, plus what any website receives from your browser, such as your IP address. We don\u2019t send Skimlinks or the brand your Trove account, name or email address.\n\n' +
+            'Brands: when you tap through to shop, your browser opens the brand\u2019s own website, which receives what any website receives from your browser, such as your IP address. We don\u2019t send the brand your Trove account, name or email address. What happens on the brand\u2019s site is covered by that brand\u2019s own privacy policy.\n\n' +
             'Apple and Google handle sign-in if you choose Sign in with Apple or Sign in with Google.\n\n' +
-            'Expo and Apple Push Notification service deliver push notifications. They receive your device\u2019s push token and the notification\u2019s text.',
+            'Expo and Apple Push Notification service deliver push notifications. They receive your device\u2019s push token and the notification\u2019s text.\n\n' +
+            'We may later work with affiliate partners that pay Trove a commission when you buy from a brand. If we do, we\u2019ll update this policy first.',
         },
         {
           heading: 'What other people on Trove can see',
