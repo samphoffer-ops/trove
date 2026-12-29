@@ -3,6 +3,7 @@ import { blurhashMany } from './blurhash.ts';
 import { authorize, liveAuthDeps, requiredAccess } from '../_shared/catalog-auth.ts';
 import { checkProducts } from './linkcheck.ts';
 import { fullSizeShopifyImage } from './shopifyimage.ts';
+import { buildGallery, ldImages, ogImages, shopifyJsImages, shopifyProductJsUrl } from './gallery.ts';
 
 // What createClient() returns for an untyped database. ReturnType<typeof
 // createClient> infers `unknown` for the schema, which types every table
@@ -521,9 +522,22 @@ function ldOffer(ld: any): { price: number; currency: string } | null {
   return null;
 }
 
-function ldImage(ld: any): string | null {
-  const img = Array.isArray(ld.image) ? ld.image[0] : ld.image;
-  return (typeof img === 'string' ? img : img?.contentUrl ?? img?.url) ?? null;
+// Every picture of the product on its page, in the brand's order (#248).
+// Shopify-hosted pages: the product's own .js, since most themes put one
+// image in ld+json. Otherwise ld+json's images, then og:image tags when
+// ld+json has no more than one. The main image stays ld+json's first.
+async function pageGallery(url: string, html: string, ld: any): Promise<{ hero: string | null; images: string[] }> {
+  const fromLd = ld ? ldImages(ld, url) : [];
+  const og = ogImages(html, url);
+  const hero = fromLd[0] ?? og[0] ?? null;
+  if (!hero) return { hero: null, images: [] };
+  const jsUrl = shopifyProductJsUrl(url, html);
+  if (jsUrl) {
+    const fromJs = shopifyJsImages(await fetchJson(jsUrl));
+    if (fromJs.length > 0) return { hero, images: fromJs };
+  }
+  const ldGallery = buildGallery(hero, fromLd);
+  return { hero, images: ldGallery.length > 0 ? fromLd : [...fromLd, ...og] };
 }
 
 async function probeLdJson(
@@ -557,8 +571,9 @@ async function probeLdJson(
     if (!html) continue;
     const ld = findLdProduct(html);
     const offer = ld ? ldOffer(ld) : null;
-    const image = ld ? ldImage(ld) : null;
-    if (!ld || !offer || !image || !ld.name) continue;
+    if (!ld || !offer || !ld.name) continue;
+    const { hero: image, images } = await pageGallery(url, html, ld);
+    if (!image) continue;
     const price = toUsd(offer.price, offer.currency, fx);
     if (price === null) continue;
     currencies.set(offer.currency, (currencies.get(offer.currency) ?? 0) + 1);
@@ -572,6 +587,7 @@ async function probeLdJson(
       price,
       prices: { [offer.currency]: offer.price },
       image,
+      images,
       ratio: 1.25,
       url,
       description: String(ld.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 300),
@@ -657,7 +673,8 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
     rows.set(id, { // Map, not array — a duplicate id within one upsert statement is a hard Postgres error
       id, brand_id: brand.id, brand: brand.name, name: p.name, price: p.price, prices: p.prices,
       // Full-size originals, not Shopify's 100px `_small` renditions (#234).
-      image: fullSizeShopifyImage(p.image), images: (p.images ?? []).map(fullSizeShopifyImage), ratio: p.ratio, url: p.url, description: p.description,
+      // Gallery: the hero first, then each other photo once (#248).
+      image: fullSizeShopifyImage(p.image), images: buildGallery(fullSizeShopifyImage(p.image), p.images ?? []), ratio: p.ratio, url: p.url, description: p.description,
       category: classifyCategory(p.name, brand.matched_categories?.[0] ?? null),
       source: 'auto_scrape', status: 'active', removed_at: null, last_seen_at: now,
     });
@@ -1102,6 +1119,84 @@ async function refreshClaimed(admin: AdminClient, claim: RefreshClaim) {
   }
 }
 
+// See the backfill_gallery action. Rows per call, and the wall-clock budget
+// that keeps a call well inside the Edge Function's ~150s.
+const GALLERY_BACKFILL_ROWS = 2000;
+const GALLERY_BACKFILL_BUDGET_MS = 100_000;
+const GALLERY_WRITE_CONCURRENCY = 4;
+
+async function backfillGallery(admin: AdminClient, brandId: string, after: string, maxPages: number) {
+  const deadline = Date.now() + GALLERY_BACKFILL_BUDGET_MS;
+  const { data: brand, error: brandError } = await admin.from('brands')
+    .select('id, name, domain, feed_domain').eq('id', brandId).maybeSingle();
+  if (brandError || !brand) return { error: brandError?.message ?? 'brand not found' };
+
+  let query = admin.from('products').select('id, url, image')
+    .eq('brand_id', brandId).in('status', ['active', 'stale']).eq('images', '{}');
+  if (after) query = query.gt('id', after);
+  const { data: rows, error } = await query.order('id').limit(GALLERY_BACKFILL_ROWS);
+  if (error) return { brand: brand.name, error: error.message };
+  if (!rows || rows.length === 0) return { brand: brand.name, checked: 0, updated: 0, next: null };
+
+  // Shopify-backed store: every product's images by handle, all pages
+  // (sold-out products too, since they may still be listed here).
+  const byHandle = new Map<string, string[]>();
+  const host = await findShopifyFeedHost(brand.domain, brand.feed_domain ?? null);
+  if (host) {
+    const { raw } = await readShopifyPages(host, '', SHOPIFY_MAX_PAGES);
+    for (const p of raw) {
+      const imgs = (p.images ?? []).map((i: any) => i?.src).filter(Boolean);
+      if (p.handle && imgs.length > 0) byHandle.set(String(p.handle).toLowerCase(), imgs);
+    }
+  }
+
+  const writes: { id: string; images: string[] }[] = [];
+  let checked = 0, single = 0, unreachable = 0, pages = 0;
+  let lastDone = after;
+  for (const r of rows) {
+    if (Date.now() > deadline) break;
+    const handle = r.url.match(/\/products\/([^/?#]+)/)?.[1];
+    let candidates = handle ? byHandle.get(safeDecode(handle).toLowerCase()) : undefined;
+    if (!candidates) {
+      // Not in the feed: the page itself, at the ld_json pace.
+      if (pages >= maxPages) break;
+      pages++;
+      await sleep(LD_REQUEST_DELAY_MS);
+      const html = await fetchText(r.url);
+      if (html) candidates = (await pageGallery(r.url, html, findLdProduct(html))).images;
+      else unreachable++;
+    }
+    checked++;
+    lastDone = r.id;
+    const gallery = buildGallery(r.image, candidates ?? []);
+    if (gallery.length > 0) writes.push({ id: r.id, images: gallery });
+    else single++;
+  }
+
+  let updated = 0;
+  const writeErrors: string[] = [];
+  const writeStart = Date.now();
+  for (let i = 0; i < writes.length; i += GALLERY_WRITE_CONCURRENCY) {
+    const results = await Promise.all(writes.slice(i, i + GALLERY_WRITE_CONCURRENCY).map(w =>
+      admin.from('products').update({ images: w.images }, { count: 'exact' }).eq('id', w.id).eq('images', '{}')));
+    for (const res of results) {
+      if (res.error) writeErrors.push(res.error.message);
+      else updated += res.count ?? 0;
+    }
+    if (writeErrors.length > 0) break; // stop rather than skip past rows that weren't written
+  }
+
+  const finished = checked === rows.length && rows.length < GALLERY_BACKFILL_ROWS;
+  return {
+    brand: brand.name, source: host ? 'shopify' : 'pages', checked, updated, single, unreachable, pages,
+    write_ms: Date.now() - writeStart,
+    error: writeErrors[0] ?? null,
+    // Resume from the last row checked; null when the brand is done. On a
+    // write error, resume from where this call started.
+    next: writeErrors.length > 0 ? (after || null) : finished ? null : lastDone,
+  };
+}
+
 // 15 products a minute, 3 at a time: gentle enough that Shopify's
 // per-IP limit doesn't start answering 429 (a 250-request burst did).
 const LINK_CHECK_BATCH = 15;
@@ -1517,6 +1612,19 @@ Respond with ONLY a JSON object, no other text: {"audience": "mens"|"womens"|"un
           .eq('run_id', latest.id).in('status', ['failed', 'timed_out']).order('domain')
         : { data: [] };
       return respond({ runs: runs ?? [], problems: problems ?? [] }, 200);
+    }
+
+    // One-off gallery backfill (#248): products stored before the scraper
+    // kept every photo have an empty `images`. One brand per call, walked
+    // by id; writes only `images`, only on rows still empty, so a refresh
+    // landing in between always wins. Shopify-backed stores answer from
+    // products.json (250 products a request); the rest page by page at one
+    // request a second. Products with a single photo stay empty.
+    // { "action": "backfill_gallery", "brand_id": "<uuid>", "after": "<id>", "pages": 40 }
+    if (body.action === 'backfill_gallery') {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      if (typeof body.brand_id !== 'string') return respond({ error: 'brand_id required' }, 400);
+      return respond(await backfillGallery(admin, body.brand_id, typeof body.after === 'string' ? body.after : '', Math.min(Math.max(Number(body.pages) || 40, 1), 60)), 200);
     }
 
     // Dead-link check (#35, migration 054). pg_cron calls this every

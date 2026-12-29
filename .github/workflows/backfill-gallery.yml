@@ -1,0 +1,82 @@
+name: Backfill product galleries
+
+# One-off (#248): products stored before the scraper kept every photo have
+# an empty `images`, so product detail shows a single picture. Walks the
+# approved brands one at a time and calls catalog-intake's backfill_gallery
+# until each brand is done. Shopify-backed stores are read from
+# products.json (250 products a request); other stores page by page at one
+# request a second, inside the function.
+#
+# Pacing protects the database: after each call the loop waits at least as
+# long as that call's writes took (`write_ms`), as backfill-embeddings does.
+# Safe to re-run: only rows whose `images` is still empty are touched.
+#
+# Three failed calls in a row for a brand move on to the next brand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: Only brands whose name contains this (blank = all approved)
+        default: ''
+
+concurrency:
+  group: backfill-gallery
+  cancel-in-progress: false
+
+env:
+  SUPABASE_URL: https://xxyserlkigllpmtxzlsa.supabase.co
+  SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4eXNlcmxraWdsbHBtdHh6bHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MjQ2NzEsImV4cCI6MjA5NzIwMDY3MX0.69xsoMopJi39sCbHmQZC3I-AeZiP-aKg9KQns4CS6uk
+  CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check CATALOG_CRON_SECRET is set
+        run: '[ -n "$CATALOG_CRON_SECRET" ] || { echo "CATALOG_CRON_SECRET repo secret is missing"; exit 1; }'
+
+      - name: Backfill galleries
+        env:
+          BRAND_FILTER: ${{ inputs.brand }}
+        run: |
+          call() {
+            curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -H "x-cron-secret: $CATALOG_CRON_SECRET" \
+              -H "Content-Type: application/json" -d "$1" --max-time 145
+          }
+          # Approved brands are publicly readable; the anon key is enough.
+          FILTER=""
+          [ -n "$BRAND_FILTER" ] && FILTER="&name=ilike.*$(jq -rn --arg s "$BRAND_FILTER" '$s|@uri')*"
+          curl -s "$SUPABASE_URL/rest/v1/brands?select=id,name&status=eq.approved&order=name$FILTER" \
+            -H "apikey: $SUPABASE_ANON_KEY" | jq -r '.[] | "\(.id)\t\(.name)"' > brands.tsv
+          echo "$(wc -l < brands.tsv) brands"
+          TOTAL=0
+          while IFS=$'\t' read -r ID NAME; do
+            AFTER=""
+            FAILS=0
+            UPDATED=0
+            while :; do
+              OUT=$(call "{\"action\":\"backfill_gallery\",\"brand_id\":\"$ID\",\"after\":\"$AFTER\"}")
+              if echo "$OUT" | jq -e '(.checked != null) and (.error == null)' > /dev/null 2>&1; then
+                FAILS=0
+                UPDATED=$(( UPDATED + $(echo "$OUT" | jq -r '.updated') ))
+                NEXT=$(echo "$OUT" | jq -r '.next // empty')
+                [ -z "$NEXT" ] && break
+                if [ "$NEXT" = "$AFTER" ]; then echo "  $NAME: no progress, moving on"; break; fi
+                AFTER="$NEXT"
+                WRITE_MS=$(echo "$OUT" | jq -r '.write_ms // 0')
+                sleep $(( WRITE_MS / 1000 + 1 ))
+              else
+                FAILS=$((FAILS + 1))
+                echo "  $NAME: $OUT"
+                [ "$FAILS" -ge 3 ] && { echo "  $NAME: three failures, moving on"; break; }
+                sleep 30
+              fi
+            done
+            echo "$NAME: $UPDATED galleries added"
+            TOTAL=$(( TOTAL + UPDATED ))
+          done < brands.tsv
+          echo "done: $TOTAL galleries added"
