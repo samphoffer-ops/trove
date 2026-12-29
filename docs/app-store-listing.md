@@ -137,7 +137,7 @@ clothing,clothes,small labels,indie,sustainable,style,outfits,menswear,womenswea
 | Field | Draft | Status |
 | --- | --- | --- |
 | Support URL (required) | `https://shoptrove.app/contact` | Loads (200). The page offers `hello@shoptrove.app`, which works: Google Workspace MX and SPF were in place on 2026-12-29. |
-| Marketing URL (optional) | `https://shoptrove.app` (Sam: yes) | Loads (200), served from GitHub Pages (`mobile/public/CNAME`, `.github/workflows/deploy.yml`). |
+| Marketing URL (optional) | `https://shoptrove.app` (Sam: yes) | Loads (200), served from Vercel since 2026-12-29 (`mobile/vercel.json`, `docs/website-hosting.md`). |
 | Privacy Policy URL (required, App Privacy section) | `https://shoptrove.app/privacy-policy` | Loads (200). The text needs updates first. See "Privacy policy gaps" below and #19. |
 | Terms (custom EULA, optional) | Not used | Sam chose Apple's standard EULA. The terms still live at `https://shoptrove.app/terms`. |
 
