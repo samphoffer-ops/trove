@@ -19,6 +19,7 @@ import { Product } from '@/types';
 import { Colors, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/lib/theme';
 import * as haptics from '@/lib/haptics';
 import { openSaveSheet } from '@/lib/navigation';
+import { BrandCapQueue } from '@/lib/brandCap';
 import { newFeedId, FeedSlot, FeedSection } from '@/lib/impressions';
 import { useFeedImpressions, FeedImpressionsProvider, ImpressionBlock, ImpressionCell } from '@/components/FeedImpressions';
 
@@ -149,14 +150,17 @@ function buildFeed(products: Product[], followedBrandIds: Set<string>, size: num
   const edits = resolveEdits(products, followedBrandIds, size);
   const used = new Set<string>();
   const blocks: FeedBlock[] = [];
-  let next = 0;
+  // Grid cards in ranked order, at most 2 per brand in any 10 (#225).
+  const grid = new BrandCapQueue(products, brandKey);
 
   for (let seg = 0; ; seg++) {
     const length = SEGMENT_LENGTHS[seg % SEGMENT_LENGTHS.length];
     const items: Product[] = [];
-    while (items.length < length && next < products.length) {
-      const p = products[next++];
-      if (!used.has(p.id)) { used.add(p.id); items.push(p); }
+    while (items.length < length) {
+      const p = grid.take(q => used.has(q.id));
+      if (!p) break;
+      used.add(p.id);
+      items.push(p);
     }
     if (!items.length) break;
 
