@@ -5,8 +5,45 @@ URLs), #40 (privacy nutrition label) and #41 (age rating). Nothing here has been
 yet. Every answer cites the code or the evidence behind it, as of `main` at `edba962`
 (2026-12-28).
 
-Open questions are at the end. A few answers are marked **Decision** where the app
-supports more than one honest answer and the choice is Sam's.
+Sam answered the open questions on 2026-12-29. Their answers are in "Sam's answers"
+directly below and are folded into the sections that follow. Nothing is still open.
+
+---
+
+## Sam's answers (2026-12-29)
+
+**Submission date: Friday, January 8, 2027**, with manual release (#49). Sam picked it
+over Jan 4 and Jan 12. Jan 4 left six days, over New Year, with no TestFlight build yet.
+Jan 8 still leaves a week before the M5 "Released" date (Jan 15) for one
+rejection-and-resubmit cycle.
+
+| Question | Answer |
+| --- | --- |
+| Name | **Trove: Discover New Brands** (26). Plain "Trove" is effectively taken: 26 live App Store apps start with "Trove", including the shopping app "TROVE: Shop With Clarity". None of them uses this name. App Store Connect makes the final uniqueness check when the record is created (#37). |
+| Subtitle | **Independent fashion, for you** (28). |
+| Category | **Primary Lifestyle, secondary Shopping.** |
+| Keywords | `clothing,clothes,small labels,indie,sustainable,style,outfits,menswear,womenswear,wishlist,moodboard` (100). Sam swapped `designer,boutique` for `indie,sustainable`; `fashion` became `clothes` because the subtitle already has "fashion". |
+| Copyright | **2027 Sam Hoffer.** Sam is enrolled as an individual, so the seller line also shows their personal name. |
+| Apple Developer Program | Active, individual, in Sam's own name (#16). |
+| Support URL | `https://shoptrove.app/contact`. Mail works now: Google Workspace is connected (MX `smtp.google.com`, SPF set, checked 2026-12-29). `hello@`, `support@` and `privacy@` all reach Sam. |
+| Marketing URL | `https://shoptrove.app`. |
+| Privacy Policy URL | `https://shoptrove.app/privacy-policy`. The text fixes are being drafted on `19-privacy-policy-text` (#19), for Sam to approve. |
+| EULA | Apple's standard EULA. |
+| Social Media capability | **Yes**, so the rating is **13+**. |
+| Swimwear (mature or suggestive themes) | **None.** |
+| Country as Coarse Location | **No.** |
+| Sentry "Prevent Storing of IP Addresses" | **On** (Sam, 2026-12-29). |
+| Affiliate disclosure in the description | **Removed.** Sam's rule was to keep it only if affiliate links were live before submission, and they won't be. Skimlinks rejected Trove's application (2026-06-28). `SKIMLINKS_PUBLISHER_ID` is unset, and a production `go` redirect returns the raw brand URL (checked 2026-12-29). Restore the paragraph in a later listing update once a partner is live. Sovrn Commerce is the recommended route after launch; see `affiliate-status-2026-12-29.md` in the session notes. |
+| Screenshots | **Six**, captioned, iPhone 6.9" only (1320×2868; `supportsTablet` is false): onboarding, feed, product detail, boards, board detail, and a DM thread between demo accounts. The 780×1688 captures in `mobile/assets/screenshots/` are too small to upload. |
+| Demo account | A **seed script** sets up the boards, follows and a DM thread. Sam creates the email login and sets its password; the password goes only into App Store Connect. |
+
+### Before submitting on Jan 8
+
+- [ ] Name confirmed free when the App Store Connect record is created (#37)
+- [ ] Privacy policy text approved and live (#19)
+- [ ] Six screenshots built and uploaded (#38)
+- [ ] Demo account created and seeded; review notes entered (#42)
+- [ ] TestFlight build tested (#44)
 
 ---
 
@@ -14,14 +51,16 @@ supports more than one honest answer and the choice is Sam's.
 
 ### Name
 
-**Trove** (30 characters max). The listing name has to be unique on the App Store. If
-"Trove" is taken, the fallback is **Trove: Independent Clothing** (27).
+**Trove: Discover New Brands** (26; 30 characters max), chosen by Sam on 2026-12-29.
+The listing name has to be unique on the App Store, and plain "Trove" is effectively
+taken (see "Sam's answers"). Sam didn't pick "Trove: Independent Clothing", "Trove: Independent Brands" or "Trove – Small
+Label Clothing".
 
 ### Subtitle (30 characters max)
 
-**Independent brands, your taste** (30)
+**Independent fashion, for you** (28), chosen by Sam. Earlier drafts, not used:
 
-Alternates:
+- Independent brands, your taste (30)
 - Clothes from small labels (25)
 - Small labels, ranked for you (28)
 
@@ -57,10 +96,6 @@ their words.
 > Send a piece to a friend, or talk it over, in messages. You can report or block anyone
 > from any conversation or profile.
 >
-> Trove earns a commission from some brands when you buy through it. It doesn't change
-> what you pay, and it doesn't change what you see: the feed is ranked to your taste,
-> not to who pays.
->
 > In Trove
 > • A feed ranked to your taste
 > • Boards, public or private
@@ -85,32 +120,31 @@ What each claim rests on:
 | Local-currency prices | `026_country_picker.sql`, `024_us_pricing_and_catalog_coverage.sql`, `mobile/app/country.tsx` |
 | Price-drop alerts | `059_price_drop_alerts.sql`, `supabase/functions/price-drop-alerts/` |
 | Messages, report, block | `035_dm_threads.sql`, `048_dm_report_block.sql`, `docs/moderation.md` |
-| Commission, same price | Skimlinks wrapping in `go/handler.ts` (`affiliateUrl`). Affiliate links don't change the shopper's price. #20 drafts the full disclosure. |
 | Apple, Google, email sign-in | `mobile/src/lib/appleAuth.ts`, `mobile/src/lib/googleAuth.ts`, `mobile/app/(auth)/` |
 | Delete account from Settings | `confirmDeleteAccount` in `mobile/app/settings.tsx`; `supabase/functions/delete-account/` |
 
 ### Keywords (100 characters max, comma-separated)
 
 ```
-clothing,fashion,small labels,designer,boutique,style,outfits,menswear,womenswear,wishlist,moodboard
+clothing,clothes,small labels,indie,sustainable,style,outfits,menswear,womenswear,wishlist,moodboard
 ```
 
-(100) No spaces after commas, since spaces count toward the limit. Leaves out "Trove",
+(100. Sam's pick: `indie,sustainable` in place of `designer,boutique`, and `clothes` in place of `fashion`, which the subtitle covers.) No spaces after commas, since spaces count toward the limit. Leaves out "Trove",
 "independent", "brands" and "taste", which the name and subtitle already cover.
 
 ### URLs
 
 | Field | Draft | Status |
 | --- | --- | --- |
-| Support URL (required) | `https://shoptrove.app/contact` | Loads (200). The page offers `hello@shoptrove.app`, but the domain has **no MX record**, so that address can't receive mail yet. See #18. |
-| Marketing URL (optional) | `https://shoptrove.app` | Loads (200), served from GitHub Pages (`mobile/public/CNAME`, `.github/workflows/deploy.yml`). |
+| Support URL (required) | `https://shoptrove.app/contact` | Loads (200). The page offers `hello@shoptrove.app`, which works: Google Workspace MX and SPF were in place on 2026-12-29. |
+| Marketing URL (optional) | `https://shoptrove.app` (Sam: yes) | Loads (200), served from GitHub Pages (`mobile/public/CNAME`, `.github/workflows/deploy.yml`). |
 | Privacy Policy URL (required, App Privacy section) | `https://shoptrove.app/privacy-policy` | Loads (200). The text needs updates first. See "Privacy policy gaps" below and #19. |
-| Terms (custom EULA, optional) | `https://shoptrove.app/terms` | Loads (200). Only needed if Sam wants Trove's terms instead of Apple's standard EULA. |
+| Terms (custom EULA, optional) | Not used | Sam chose Apple's standard EULA. The terms still live at `https://shoptrove.app/terms`. |
 
 ### Other fields on the same page
 
-- **Primary category:** Shopping. **Secondary:** Lifestyle.
-- **Copyright:** `2026 <seller name>` (see the open questions).
+- **Primary category:** Lifestyle. **Secondary:** Shopping. (Sam's pick.)
+- **Copyright:** `2027 Sam Hoffer`.
 - **App Review notes:** say that report, block and the content filter exist, and where
   (see section 3), and give a demo account. Sam provides the demo account; it isn't in
   this doc.
@@ -126,10 +160,11 @@ it shares no user or device identifier with ad networks or data brokers.
 
 - There are no ad SDKs and no IDFA access (`mobile/package.json`; no
   `NSUserTrackingUsageDescription` in `mobile/app.json`).
-- Click-outs go to Skimlinks with the **product id only** (`xcust` in
-  `affiliateUrl`, `supabase/functions/go/handler.ts`). The Trove user id (`u`) stays
-  in Trove's own `events` table and isn't passed on. The redirect also sends
-  `Referrer-Policy: no-referrer`.
+- Click-outs go straight to the brand's site: no affiliate partner is live, so
+  `affiliateUrl` in `supabase/functions/go/handler.ts` returns the raw URL. The Trove
+  user id (`u`) stays in Trove's own `events` table and isn't passed on. The redirect
+  also sends `Referrer-Policy: no-referrer`. When a partner goes live, it should get the
+  product id only, and this answer still holds.
 
 So **no App Tracking Transparency prompt** is needed.
 
@@ -166,16 +201,16 @@ Answer "Yes, we collect data from this app," then tick these types.
 Settings so prices show in their currency. It's never read from the device's location,
 and when it's empty the app uses the device's region setting without saving it.
 
-- **Recommended: don't declare it as Location.** It's a shopping preference the person
+- **Chosen (Sam): don't declare it as Location.** It's a shopping preference the person
   types, like a currency setting, not location data.
 - **Cautious alternative:** tick **Coarse Location**, linked, for App Functionality.
   That adds a "Location" line to the label.
 
 ### Settings to check outside the app
 
-- **Sentry:** in the project's Security & Privacy settings, turn on **Prevent Storing of
-  IP Addresses**. Sentry's server can otherwise keep the sender's IP even with
-  `sendDefaultPii: false`, which would undercut "Crash Data, not linked".
+- **Sentry:** **Prevent Storing of IP Addresses** is on (Sam, 2026-12-29). Without it, Sentry's
+  server could keep the sender's IP even with `sendDefaultPii: false`, which would
+  undercut "Crash Data, not linked".
 
 ### Privacy policy gaps
 
@@ -185,14 +220,14 @@ places. They belong to #19 and aren't changed here.
 
 1. Says it collects **search queries**. It doesn't.
 2. Names only Supabase as a provider. It leaves out **Sentry** (crash reports),
-   **Skimlinks** (affiliate redirects), **Apple and Google** (sign-in) and **Expo / Apple
+   **Apple and Google** (sign-in) and **Expo / Apple
    Push Notification service** (push tokens).
 3. Doesn't mention **profile photos and board covers**, **push tokens**, **country**, or
    **private boards** ("Your … boards … are visible to other Trove users" is no longer
    true for private ones; `060_board_privacy.sql`).
 4. Says to delete your account from **Profile → Delete Account**. It's in **Settings**.
-5. Says affiliate partners get **"anonymized click data"**. More precisely, they get the
-   product id, and the shopper's browser connects to Skimlinks directly.
+5. Says affiliate partners get **"anonymized click data"**. No affiliate partner is live
+   at launch, so the policy shouldn't name one or describe data sent to one.
 6. Says deletion removes profile, boards, saves and social connections. It also removes
    messages, events, product views and push tokens, through `on delete cascade`
    (`delete-account/index.ts`, `031_events.sql`, `035_dm_threads.sql`, `052_push_tokens.sql`).
@@ -224,7 +259,7 @@ January 12, 2027). Source: [App Store Connect Help, age ratings](https://develop
 | Social Media | **Yes** (Decision, below) | The Following feed spreads people's saves and new public boards to everyone who follows them (`057_following_feed.sql`). |
 | Social Media Disabled for Users Under 13 | No | No age check exists. |
 | Shared Location | No | No location sharing. |
-| Advertising | No | No ads or sponsored placement. Affiliate links aren't ads. |
+| Advertising | No | No ads or sponsored placement. No affiliate links at launch either. |
 
 ### Content (all "None")
 
@@ -249,7 +284,7 @@ Apple defines it as redistributing, amplifying or interacting with user-generate
 content "through a social feed or similar discovery method that visibly spreads content
 to many users."
 
-- **Recommended: Yes.** The Following feed is a feed of other people's activity. It has
+- **Chosen (Sam): Yes.** The Following feed is a feed of other people's activity. It has
   no likes or comments, but it does spread one person's saves to all their followers.
   Answering No and having App Review disagree costs a rejection and a resubmission.
 - **If No:** the rating would be **4+**. That also signals the app is fine for young
@@ -262,6 +297,8 @@ The draft answers "None" for mature or suggestive themes, because these are ordi
 product photos from the brands' own sites. If Sam wants to be cautious, "Infrequent"
 for mature or suggestive themes is 9+, which doesn't change the 13+ result.
 
+**Chosen (Sam): None.**
+
 ### For App Review (guideline 1.2, user-generated content)
 
 Put this in the review notes:
@@ -271,25 +308,16 @@ Put this in the review notes:
 - **Filter:** objectionable terms are rejected before a message is saved
   (`049_dm_content_filter.sql`).
 - **Response:** reports are reviewed daily, within 24 hours (`docs/moderation.md`).
-- **Contact:** the support URL. This needs the support email to work first (#18).
+- **Contact:** the support URL; `hello@shoptrove.app` works.
+- **Demo account:** an email sign-in (Apple and Google sign-in need the reviewer's own
+  accounts). The seed script gives it a finished onboarding, boards with saves, a follow
+  and a DM thread with a second demo account, so the reviewer can try report and block
+  without needing a real user. The email and password go only in App Store Connect's
+  sign-in fields, never in this repo.
+- **Click-outs:** "Buy" opens the brand's own site in Safari; Trove sells nothing itself.
 
 ---
 
 ## Open questions for Sam
 
-1. **Support email.** `shoptrove.app` resolves and the pages load, but it has no MX
-   record, so `hello@`, `support@` and `privacy@shoptrove.app` can't receive mail. The
-   support URL needs a working contact. (#18)
-2. **Privacy policy.** The URL works, but the text needs the six fixes listed in
-   section 2 before it matches the label. (#19)
-3. **Seller and copyright name.** Your own name as an individual seller (the 2026-11-02
-   decision), or a company? It shows on the listing as the seller and in the copyright
-   line.
-4. **Social Media capability: Yes (13+), or No (4+)?** Recommended: Yes.
-5. **Country as Coarse Location?** Recommended: no.
-6. **Swimwear: "None" or "Infrequent" for mature or suggestive themes?** Recommended:
-   None. Either way the rating stays 13+.
-7. **Sentry setting.** Turn on "Prevent Storing of IP Addresses" before submitting.
-8. **Name.** Is "Trove" free on the App Store? If not, use the fallback name.
-9. **Affiliate disclosure.** The description has a short version. #20 has the full
-   wording; use it here if it differs.
+None. All of them were answered on 2026-12-29; see "Sam's answers" at the top.
