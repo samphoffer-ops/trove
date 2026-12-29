@@ -228,7 +228,9 @@ export default function BoardDetail() {
                 accessibilityRole="button"
                 accessibilityLabel="Edit board"
               >
-                <Text style={styles.textBtnText}>Edit</Text>
+                {/* Header controls cap their text like iOS toolbar buttons, so
+                    the largest Dynamic Type sizes don't overflow the pill. */}
+                <Text style={styles.textBtnText} maxFontSizeMultiplier={1.4}>Edit</Text>
               </Pressable>
             )}
           </View>
@@ -339,7 +341,7 @@ const styles = StyleSheet.create({
   topRow:     { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.screen },
   iconBtn:    { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   topActions: { flexDirection: 'row', gap: Spacing[3] },
-  textBtn:    { height: 36, paddingHorizontal: Spacing[5], borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
+  textBtn:    { minHeight: 36, paddingHorizontal: Spacing[5], borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   textBtnText:{ ...Typography.cardTitle, color: Colors.text },
   masthead:   { paddingHorizontal: Spacing.screen, paddingTop: Spacing[5] },
   name:       { ...Typography.displayXl, color: Colors.text },
