@@ -3,6 +3,7 @@ import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { Profile } from '@/types';
 import { unregisterPushToken } from '@/lib/push';
+import { fetchOwnProfile } from '@/lib/profiles';
 
 export interface OnboardingAnswers {
   yes: string[];                 // product ids answered yes
@@ -48,12 +49,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   async fetchProfile() {
     const { user } = get();
     if (!user) { set({ profileLoading: false }); return null; }
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
-    const profile = (data as Profile) ?? null;
+    const profile = await fetchOwnProfile(user.id);
     set({ profile, profileLoading: false });
     return profile;
   },
@@ -65,7 +61,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // where ranking reads them: yes picks seed the taste vector, no picks
     // push away from it, never-show is a hard filter. Only these columns
     // are written, so a "Show me everything" choice stays as it was.
-    const [{ data }, answersRes] = await Promise.all([
+    // No .select() on the update: returning the row reads private columns,
+    // which only my_profile() may (migration 065).
+    const [{ error }, answersRes] = await Promise.all([
       supabase
         .from('profiles')
         .update({
@@ -74,9 +72,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           taste_categories:        categories,
           onboarding_completed_at: new Date().toISOString(),
         })
-        .eq('id', user.id)
-        .select()
-        .single(),
+        .eq('id', user.id),
       supabase
         .from('taste_answers')
         .upsert({
@@ -90,20 +86,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     ]);
     // Not fatal: the feed still ranks from tags and later signals.
     if (answersRes.error) console.error('taste_answers:', answersRes.error);
-    if (data) set({ profile: data as Profile });
+    if (error) return;
+    const profile = await fetchOwnProfile(user.id);
+    if (profile) set({ profile });
   },
 
   async updateProfile(fields) {
     const { user } = get();
     if (!user) return { error: 'Not signed in' };
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('profiles')
       .update(fields)
-      .eq('id', user.id)
-      .select()
-      .single();
+      .eq('id', user.id);
     if (error) return { error: error.message };
-    set({ profile: data as Profile });
+    const profile = await fetchOwnProfile(user.id);
+    if (profile) set({ profile });
     return {};
   },
 

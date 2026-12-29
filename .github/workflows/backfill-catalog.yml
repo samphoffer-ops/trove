@@ -27,15 +27,23 @@ concurrency:
 env:
   SUPABASE_URL: https://xxyserlkigllpmtxzlsa.supabase.co
   SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4eXNlcmxraWdsbHBtdHh6bHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MjQ2NzEsImV4cCI6MjA5NzIwMDY3MX0.69xsoMopJi39sCbHmQZC3I-AeZiP-aKg9KQns4CS6uk
+  # Server-only secret catalog-intake and discover-brands check. The anon
+  # key above only gets requests past the gateway; on its own it gets 401.
+  CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
 
 jobs:
   backfill:
     runs-on: ubuntu-latest
     steps:
+      # Fails loudly instead of every call coming back 401.
+      - name: Check CATALOG_CRON_SECRET is set
+        run: '[ -n "$CATALOG_CRON_SECRET" ] || { echo "CATALOG_CRON_SECRET repo secret is missing"; exit 1; }'
+
       - name: Backfill search keywords
         run: |
           curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-cron-secret: $CATALOG_CRON_SECRET" \
             -H "Content-Type: application/json" \
             -d '{"action":"backfill_search_keywords"}' --max-time 170
           echo ""
@@ -56,6 +64,7 @@ jobs:
           while [ "$(date +%s)" -lt "$END" ]; do
             OUT=$(curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
               -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -H "x-cron-secret: $CATALOG_CRON_SECRET" \
               -H "Content-Type: application/json" \
               -d "{\"action\":\"backfill_blurhash\",\"limit\":80,\"after\":\"$AFTER\"}" --max-time 90)
             if echo "$OUT" | grep -q '"next"'; then

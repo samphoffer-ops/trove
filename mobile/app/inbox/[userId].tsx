@@ -1,3 +1,4 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/lib/profiles';
 import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, Pressable, StyleSheet, Animated,
@@ -64,7 +65,7 @@ export default function Conversation() {
     if (!user || !userId) return;
     const { data } = await supabase
       .from('shares')
-      .select('*, profiles!shares_sender_id_fkey(*)')
+      .select(`*, profiles!shares_sender_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
       .or(`and(sender_id.eq.${user.id},recipient_id.eq.${userId}),and(sender_id.eq.${userId},recipient_id.eq.${user.id})`)
       .order('created_at', { ascending: true });
 

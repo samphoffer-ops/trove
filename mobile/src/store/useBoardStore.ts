@@ -1,3 +1,4 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/lib/profiles';
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { logEvent } from '@/lib/events';
@@ -5,7 +6,7 @@ import { Board, BoardItem, Product } from '@/types';
 
 // board_collaborators has two FKs to profiles (invited_by, user_id) — the
 // embed must be disambiguated or PostgREST errors (PGRST201) on every query.
-const BOARD_SELECT = '*, board_items(product_id, product_data, purchased_at), board_collaborators(*, profiles!board_collaborators_user_id_fkey(*))';
+const BOARD_SELECT = `*, board_items(product_id, product_data, purchased_at), board_collaborators(*, profiles!board_collaborators_user_id_fkey(${PUBLIC_PROFILE_COLUMNS}))`;
 
 interface BoardState {
   boards:         Board[];

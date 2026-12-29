@@ -1,10 +1,11 @@
 import { supabase } from './supabase';
+import { PUBLIC_PROFILE_COLUMNS } from './profiles';
 import { Profile, Brand } from '@/types';
 
 export async function fetchFollowing(userId: string): Promise<Profile[]> {
   const { data } = await supabase
     .from('follows')
-    .select('following:profiles!follows_following_id_fkey(*)')
+    .select(`following:profiles!follows_following_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
     .eq('follower_id', userId);
   return ((data ?? []) as unknown as { following: Profile }[])
     .map(r => r.following)
@@ -15,7 +16,7 @@ export async function searchProfiles(query: string, excludeUserId?: string): Pro
   if (!query.trim()) return [];
   let req = supabase
     .from('profiles')
-    .select('*')
+    .select(PUBLIC_PROFILE_COLUMNS)
     .or(`username.ilike.%${query}%,display_name.ilike.%${query}%`)
     .limit(8);
   if (excludeUserId) req = req.neq('id', excludeUserId);
