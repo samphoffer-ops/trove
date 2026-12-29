@@ -251,7 +251,7 @@ export default function Settings() {
   function confirmDeleteAccount() {
     confirmAction(
       'Delete account',
-      'This permanently deletes your profile, boards, saved items, and social connections. This can\'t be undone.',
+      'This permanently deletes your profile, photos, boards, saved items, follows, messages and activity. This can\'t be undone.',
       'Continue',
       confirmDeleteAccountFinal,
     );

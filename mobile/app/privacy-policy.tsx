@@ -54,7 +54,7 @@ export default function PrivacyPolicy() {
           heading: 'Your choices and rights',
           body:
             'You can change your taste preferences, profile, country and notification settings at any time, make any board private or public, and delete any board.\n\n' +
-            'You can permanently delete your account in the app from Settings \u2192 Delete account. This deletes your account and profile, your taste profile, boards and saves, follows, messages, activity history (including product views and click-outs), and push tokens. It can\u2019t be undone.\n\n' +
+            'You can permanently delete your account in the app from Settings \u2192 Delete account. This deletes your account and profile, your profile photo and board cover photos, your taste profile, boards and saves, follows, messages, activity history (including product views and click-outs), and push tokens. It can\u2019t be undone.\n\n' +
             'If you have questions about your data or want a copy of it, email us at the address below.',
         },
         {
@@ -65,7 +65,7 @@ export default function PrivacyPolicy() {
         {
           heading: 'Data retention',
           body:
-            'We keep your information for as long as your account is open. When you delete your account, the information listed above is permanently removed from our database.\n\n' +
+            'We keep your information for as long as your account is open. When you delete your account, the information listed above, including the photos you uploaded, is permanently deleted.\n\n' +
             'One exception: reports. If you reported someone, or someone reported you, we keep the report, including the usernames at the time and the reported message, so we can keep Trove safe. The report is no longer linked to the deleted account.\n\n' +
             'Crash reports are kept by Sentry for a limited period and then deleted. They\u2019re never linked to your account.',
         },
