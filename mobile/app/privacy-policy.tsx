@@ -1,4 +1,5 @@
 import { LegalDocument } from '@/components/LegalDocument';
+import { pageMetadata } from '@/lib/siteMeta';
 
 export default function PrivacyPolicy() {
   return (
@@ -61,3 +62,5 @@ export default function PrivacyPolicy() {
     />
   );
 }
+
+export const generateMetadata = () => pageMetadata({ title: 'Privacy Policy', description: 'What information Trove collects, how it is used, and the choices you have.', path: '/privacy-policy' });

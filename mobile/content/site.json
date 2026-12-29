@@ -1,0 +1,107 @@
+{
+  "site": {
+    "name": "Trove",
+    "title": "Trove: Discover New Brands",
+    "description": "Clothing from independent brands, ranked to your taste. Save what you love to Boards and shop it on the brand's own site.",
+    "shareImage": "/site/icon.png",
+    "url": "https://shoptrove.app"
+  },
+
+  "nav": {
+    "logIn": "Log in",
+    "cta": { "label": "Start discovering", "href": "/sign-up" }
+  },
+
+  "home": {
+    "eyebrow": "Independent fashion, for you",
+    "headline": "You know what you like.\nYou just can't find it.",
+    "body": "Trove is a feed of clothing from independent brands, ranked to your taste. Say yes or no to a few pieces and it starts learning what you like.",
+    "primaryCta": { "label": "Start discovering", "href": "/sign-up" },
+    "secondaryCta": { "label": "Log in", "href": "/sign-in" },
+    "note": "Coming soon to the App Store. Use Trove on your computer today.",
+    "heroImage": "/site/feed.png",
+    "gallery": [],
+    "steps": [
+      { "label": "Discover", "body": "A feed that learns your taste from every yes, no and save." },
+      { "label": "Save", "body": "Keep the pieces you love on Boards, with a note on each." },
+      { "label": "Shop", "body": "Buy on the brand's own site. Trove never sits in the middle." }
+    ],
+    "brandsLabel": "Brands already on Trove",
+    "brands": ["Every Other Thursday", "Gardenheir", "Chamula", "Orée New York", "Nécessaire"],
+    "feedHeadline": "Your taste, in good company.",
+    "closingHeadline": "Your next favorite thing is already out there."
+  },
+
+  "features": {
+    "headline": "Built around how you actually shop.",
+    "sections": [
+      {
+        "eyebrow": "Discover",
+        "headline": "A feed that earns your trust.",
+        "body": "The more you use Trove, the better it gets. Every save, every tap, every skip teaches it something new about your taste. No noise. No dropshippers. Just things you'll actually want.",
+        "image": "/site/feed.png"
+      },
+      {
+        "eyebrow": "Save & Organize",
+        "headline": "Shop with purpose.",
+        "body": "Save products to boards built around real life: a trip coming up, a room you're designing, an occasion worth dressing for. Your finds finally have a home.",
+        "image": "/site/boards.png"
+      },
+      {
+        "eyebrow": "Share",
+        "headline": "Shopping is better together.",
+        "body": "Send a product to a friend, or share a Board with a link. Trove brings the fun back to finding things.",
+        "image": "/site/board-detail.png"
+      }
+    ]
+  },
+
+  "about": {
+    "eyebrow": "Our story",
+    "headline": "Why Trove exists",
+    "paragraphs": [
+      "We built Trove because we kept having the same problem. We'd know exactly what we were looking for (the aesthetic, the feel, the vibe) but not where to find it. Hours lost scrolling through noise, settling for something close enough.",
+      "Trove is the answer we wanted. A shopping feed that actually learns your taste and brings you brands you didn't know existed. Curated, intentional, and built to get better every time you use it."
+    ],
+    "missionLabel": "Our mission",
+    "mission": "Trove exists to connect people with brands they'll love but haven't found yet.",
+    "teamLabel": "The team",
+    "team": []
+  },
+
+  "faq": {
+    "headline": "Questions, answered.",
+    "items": [
+      {
+        "q": "What is Trove?",
+        "a": "Trove is a place to find clothes from independent brands. You tell it what you like, and it shows you a feed ranked to your taste."
+      },
+      {
+        "q": "Does Trove sell the clothes?",
+        "a": "No. When you find something you love, Trove sends you to the brand's own website, and you buy it there. Trove never sees your payment details."
+      },
+      {
+        "q": "Can I use Trove on my computer?",
+        "a": "Yes. Sign in here at shoptrove.app to use your feed, Boards and messages on desktop."
+      },
+      {
+        "q": "When is the iPhone app out?",
+        "a": "Soon. Trove is coming to the App Store. Your account works in both places."
+      },
+      {
+        "q": "How do I delete my account?",
+        "a": "In the app, open Settings and choose Delete account. That removes your profile and the data tied to it."
+      },
+      {
+        "q": "How do I get in touch?",
+        "a": "Email hello@shoptrove.app. We read everything."
+      }
+    ]
+  },
+
+  "contact": {
+    "headline": "Say hello",
+    "body": "Questions, feedback, press, or just want to talk taste? We'd love to hear from you.",
+    "email": "hello@shoptrove.app"
+  }
+}

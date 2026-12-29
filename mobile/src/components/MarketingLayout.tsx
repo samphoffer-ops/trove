@@ -3,11 +3,13 @@ import { View, Text, Pressable, StyleSheet, ScrollView, useWindowDimensions } fr
 import { Link, usePathname } from 'expo-router';
 import { Colors, Radius, Typography, Spacing } from '@/lib/theme';
 import { TroveLockup } from './TroveLockup';
+import { site, href } from '@/lib/siteContent';
 
 const NAV_LINKS = [
   { href: '/' as const,          label: 'home' },
   { href: '/features' as const,  label: 'features' },
   { href: '/about' as const,     label: 'about' },
+  { href: '/faq' as const,       label: 'faq' },
   { href: '/for-brands' as const,label: 'for brands' },
 ];
 
@@ -37,10 +39,10 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
           )}
 
           <View style={styles.navActions}>
-            <Link href="/(auth)/sign-in" style={styles.loginLink}>log in</Link>
-            <Link href="/(auth)/sign-up" asChild>
+            <Link href="/(auth)/sign-in" style={styles.loginLink}>{site.nav.logIn}</Link>
+            <Link href={href(site.nav.cta.href)} asChild>
               <Pressable style={styles.signUpBtn}>
-                <Text style={styles.signUpBtnText}>Start discovering</Text>
+                <Text style={styles.signUpBtnText}>{site.nav.cta.label}</Text>
               </Pressable>
             </Link>
           </View>
@@ -68,6 +70,7 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
             <View style={styles.footerLinks}>
               <Link href="/privacy-policy" style={styles.footerLink}>privacy policy</Link>
               <Link href="/terms" style={styles.footerLink}>terms of service</Link>
+              <Link href="/faq" style={styles.footerLink}>faq</Link>
               <Link href="/contact" style={styles.footerLink}>contact</Link>
             </View>
             <Text style={styles.footerCopy}>© {new Date().getFullYear()} trove. all rights reserved.</Text>
