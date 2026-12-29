@@ -8,44 +8,50 @@ import { Colors, Radius, Typography, Spacing, serifTracking } from '@/lib/theme'
 import { MarketingLayout } from '@/components/MarketingLayout';
 import { PhoneMockup } from '@/components/PhoneMockup';
 import { useProductsStore } from '@/store/useProductsStore';
-
-const SNAPSHOT = [
-  { label: 'Discover', body: 'A feed that earns your trust.' },
-  { label: 'Save',     body: 'Shop with purpose.' },
-  { label: 'Share',    body: 'Shopping is better together.' },
-];
-
-const FEATURED_BRANDS = ['Every Other Thursday', 'Gardenheir', 'Chamula', 'Orée New York', 'Nécessaire'];
+import { SiteHead } from '@/components/SiteHead';
+import { site, href } from '@/lib/siteContent';
+import { pageMetadata } from '@/lib/siteMeta';
 
 function MarketingHome() {
+  const home = site.home;
   const { products, fetchProducts } = useProductsStore();
-  useEffect(() => { fetchProducts(); }, []);
+  // Sam's own imagery (content/site.json → home.gallery) leads when present;
+  // until then the wall shows live pieces from the catalog.
+  const gallery = home.gallery as string[];
+  useEffect(() => { if (gallery.length === 0) fetchProducts(); }, []);
   const showcase = products.slice(0, 12);
 
   return (
     <MarketingLayout>
+      <SiteHead path="/" />
       {/* Hero */}
       <View style={styles.hero}>
         <View style={styles.heroCopy}>
-          <Text style={styles.tagline}>Shop what finds you.</Text>
-          <Text style={styles.headline}>You know what you like.{'\n'}You just can't find it.</Text>
-          <Text style={styles.sub}>
-            Trove is a curated shopping feed built around your taste — not the noise everyone else is pushing.
-          </Text>
-          <Link href="/(auth)/sign-up" asChild>
-            <Pressable style={styles.heroCta}>
-              <Text style={styles.heroCtaText}>Start discovering</Text>
-            </Pressable>
-          </Link>
+          <Text style={styles.tagline}>{home.eyebrow}</Text>
+          <Text style={styles.headline}>{home.headline}</Text>
+          <Text style={styles.sub}>{home.body}</Text>
+          <View style={styles.ctaRow}>
+            <Link href={href(home.primaryCta.href)} asChild>
+              <Pressable style={styles.heroCta}>
+                <Text style={styles.heroCtaText}>{home.primaryCta.label}</Text>
+              </Pressable>
+            </Link>
+            <Link href={href(home.secondaryCta.href)} asChild>
+              <Pressable style={styles.heroCtaSecondary}>
+                <Text style={styles.heroCtaText}>{home.secondaryCta.label}</Text>
+              </Pressable>
+            </Link>
+          </View>
+          {home.note ? <Text style={styles.note}>{home.note}</Text> : null}
         </View>
         <View style={styles.heroVisual}>
-          <PhoneMockup width={240} source={require('../assets/screenshots/feed.png')} />
+          <PhoneMockup width={240} source={{ uri: home.heroImage }} />
         </View>
       </View>
 
-      {/* 3-feature snapshot */}
+      {/* How it works */}
       <View style={styles.snapshotRow}>
-        {SNAPSHOT.map(item => (
+        {home.steps.map(item => (
           <View key={item.label} style={styles.snapshotCard}>
             <Text style={styles.snapshotLabel}>{item.label}</Text>
             <Text style={styles.snapshotBody}>{item.body}</Text>
@@ -56,34 +62,38 @@ function MarketingHome() {
 
       {/* Real brand strip — honest legitimacy, not fabricated social proof */}
       <View style={styles.brandStrip}>
-        <Text style={styles.brandStripLabel}>Quality brands, already on Trove</Text>
+        <Text style={styles.brandStripLabel}>{home.brandsLabel}</Text>
         <View style={styles.brandStripRow}>
-          {FEATURED_BRANDS.map(brand => (
+          {home.brands.map(brand => (
             <Text key={brand} style={styles.brandStripName}>{brand}</Text>
           ))}
         </View>
       </View>
 
-      {/* Feed visual — real curated products */}
+      {/* Imagery wall */}
       <View style={styles.feedSection}>
-        <Text style={styles.feedHeadline}>Your taste, in good company.</Text>
+        <Text style={styles.feedHeadline}>{home.feedHeadline}</Text>
         <View style={styles.feedGrid}>
-          {showcase.map(p => (
-            <View key={p.id} style={styles.feedCard}>
-              <Image source={{ uri: p.image }} style={styles.feedImg} contentFit="cover" />
-              <Text style={styles.feedBrand}>{p.brand}</Text>
-              <Text style={styles.feedName} numberOfLines={1}>{p.name}</Text>
-            </View>
-          ))}
+          {gallery.length > 0
+            ? gallery.map(src => (
+                <Image key={src} source={{ uri: src }} style={styles.galleryImg} contentFit="cover" />
+              ))
+            : showcase.map(p => (
+                <View key={p.id} style={styles.feedCard}>
+                  <Image source={{ uri: p.image }} style={styles.feedImg} contentFit="cover" />
+                  <Text style={styles.feedBrand}>{p.brand}</Text>
+                  <Text style={styles.feedName} numberOfLines={1}>{p.name}</Text>
+                </View>
+              ))}
         </View>
       </View>
 
       {/* Second CTA */}
       <View style={styles.bottomCta}>
-        <Text style={styles.bottomCtaHeadline}>Your next favorite thing is already out there.</Text>
-        <Link href="/(auth)/sign-up" asChild>
+        <Text style={styles.bottomCtaHeadline}>{home.closingHeadline}</Text>
+        <Link href={href(home.primaryCta.href)} asChild>
           <Pressable style={styles.heroCtaCentered}>
-            <Text style={styles.heroCtaText}>Start discovering</Text>
+            <Text style={styles.heroCtaText}>{home.primaryCta.label}</Text>
           </Pressable>
         </Link>
       </View>
@@ -128,7 +138,10 @@ const styles = StyleSheet.create({
   tagline:  { fontWeight: Typography.label.fontWeight, fontSize: 14, color: Colors.accent, textTransform: 'uppercase', letterSpacing: 1 },
   headline: { fontFamily: Typography.display.fontFamily, fontSize: 44, color: Colors.text, letterSpacing: serifTracking(44), lineHeight: 50 },
   sub:      { ...Typography.body, fontSize: 17, color: Colors.textMuted, lineHeight: 26, maxWidth: 460 },
-  heroCta:  { backgroundColor: Colors.accent, borderRadius: Radius.full, paddingHorizontal: 28, paddingVertical: 16, alignSelf: 'flex-start', marginTop: 8 },
+  ctaRow:   { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing[4], marginTop: 8 },
+  heroCta:  { backgroundColor: Colors.accent, borderRadius: Radius.full, paddingHorizontal: 28, paddingVertical: 16 },
+  heroCtaSecondary: { borderRadius: Radius.full, paddingHorizontal: 28, paddingVertical: 15, borderWidth: 1, borderColor: Colors.text },
+  note:     { ...Typography.caption, color: Colors.textMuted },
   heroCtaCentered: { backgroundColor: Colors.accent, borderRadius: Radius.full, paddingHorizontal: 28, paddingVertical: 16, alignSelf: 'center', marginTop: 8 },
   heroCtaText: { ...Typography.headlineSans, color: Colors.text },
   heroVisual: { flex: 1, minWidth: 240, alignItems: 'center' },
@@ -148,6 +161,7 @@ const styles = StyleSheet.create({
   feedHeadline: { fontFamily: Typography.display.fontFamily, fontSize: 28, color: Colors.text, letterSpacing: serifTracking(28), marginBottom: Spacing[6] },
   feedGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   feedCard: { width: 160 },
+  galleryImg: { flexGrow: 1, flexBasis: 220, aspectRatio: 4 / 5, borderRadius: Radius.card, backgroundColor: Colors.stoneSoft },
   feedImg:  { width: 160, height: 200, borderRadius: Radius.card, backgroundColor: Colors.stoneSoft, marginBottom: Spacing[3] },
   feedBrand:{ ...Typography.label, color: Colors.textMuted },
   feedName: { ...Typography.cardTitle, color: Colors.text, marginTop: Spacing[1] },
@@ -155,3 +169,5 @@ const styles = StyleSheet.create({
   bottomCta: { alignItems: 'center', textAlign: 'center', paddingVertical: 72, gap: 20 } as any,
   bottomCtaHeadline: { fontFamily: Typography.display.fontFamily, fontSize: 26, color: Colors.text, textAlign: 'center', maxWidth: 480, letterSpacing: serifTracking(26) },
 });
+
+export const generateMetadata = () => pageMetadata({ path: '' });

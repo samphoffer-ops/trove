@@ -1,4 +1,5 @@
 import { LegalDocument } from '@/components/LegalDocument';
+import { pageMetadata } from '@/lib/siteMeta';
 
 // Keep this in step with the App Store privacy label in
 // docs/app-store-listing.md, section 2. Apple compares the two.
@@ -82,3 +83,5 @@ export default function PrivacyPolicy() {
     />
   );
 }
+
+export const generateMetadata = () => pageMetadata({ title: 'Privacy Policy', description: 'What information Trove collects, how it is used, and the choices you have.', path: '/privacy-policy' });

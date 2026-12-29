@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://shoptrove.app/sitemap.xml

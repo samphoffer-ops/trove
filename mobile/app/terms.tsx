@@ -1,4 +1,5 @@
 import { LegalDocument } from '@/components/LegalDocument';
+import { pageMetadata } from '@/lib/siteMeta';
 
 export default function Terms() {
   return (
@@ -58,3 +59,5 @@ export default function Terms() {
     />
   );
 }
+
+export const generateMetadata = () => pageMetadata({ title: 'Terms of Service', description: 'The terms for using Trove.', path: '/terms' });
