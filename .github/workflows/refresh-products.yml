@@ -35,16 +35,24 @@ on:
 env:
   SUPABASE_URL: https://xxyserlkigllpmtxzlsa.supabase.co
   SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4eXNlcmxraWdsbHBtdHh6bHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MjQ2NzEsImV4cCI6MjA5NzIwMDY3MX0.69xsoMopJi39sCbHmQZC3I-AeZiP-aKg9KQns4CS6uk
+  # Server-only secret catalog-intake and discover-brands check. The anon
+  # key above only gets requests past the gateway; on its own it gets 401.
+  CATALOG_CRON_SECRET: ${{ secrets.CATALOG_CRON_SECRET }}
 
 jobs:
   start:
     if: github.event_name == 'workflow_dispatch' && inputs.start_run
     runs-on: ubuntu-latest
     steps:
+      # Fails loudly instead of every call coming back 401.
+      - name: Check CATALOG_CRON_SECRET is set
+        run: '[ -n "$CATALOG_CRON_SECRET" ] || { echo "CATALOG_CRON_SECRET repo secret is missing"; exit 1; }'
+
       - name: Start a refresh run
         run: |
           curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-cron-secret: $CATALOG_CRON_SECRET" \
             -H "Content-Type: application/json" -d '{"action":"refresh_start"}' \
             --max-time 60 -o start.json || true
           cat start.json 2>/dev/null || true; echo
@@ -54,10 +62,15 @@ jobs:
     if: github.event_name == 'schedule' || !inputs.start_run
     runs-on: ubuntu-latest
     steps:
+      # Fails loudly instead of every call coming back 401.
+      - name: Check CATALOG_CRON_SECRET is set
+        run: '[ -n "$CATALOG_CRON_SECRET" ] || { echo "CATALOG_CRON_SECRET repo secret is missing"; exit 1; }'
+
       - name: Check the latest refresh run
         run: |
           curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-cron-secret: $CATALOG_CRON_SECRET" \
             -H "Content-Type: application/json" -d '{"action":"refresh_status"}' \
             --max-time 60 -o status.json || true
           if ! jq -e '.runs' status.json > /dev/null 2>&1; then
@@ -90,6 +103,7 @@ jobs:
         run: |
           curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-cron-secret: $CATALOG_CRON_SECRET" \
             -H "Content-Type: application/json" -d '{"action":"coverage_report"}' \
             --max-time 60 -o coverage.json || true
           if ! jq -e '.flagged' coverage.json > /dev/null 2>&1; then

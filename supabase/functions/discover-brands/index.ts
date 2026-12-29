@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { authorize, liveAuthDeps } from '../_shared/catalog-auth.ts';
 
 // THREE-LAYER BRAND DISCOVERY
 //
@@ -650,6 +651,12 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return respond({}, 200);
   try {
     const body = await req.json().catch(() => ({}));
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    // Every run spends Exa and Anthropic budget: Sam's session or the
+    // weekly workflow's secret only (see _shared/catalog-auth.ts).
+    const auth = await authorize(req, 'admin_or_cron', liveAuthDeps(admin.auth));
+    if ('status' in auth) return respond({ error: 'Unauthorized' }, auth.status);
+
     const exaKey = Deno.env.get('EXA_API_KEY');
     const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
     if (!exaKey) {
@@ -660,7 +667,6 @@ Deno.serve(async (req) => {
     // rejected both now pull matched_categories/matched_styles/judge_reasoning
     // too, not just name/domain — that's the data buildTasteProfile() and
     // summarizeRejectionPatterns() turn into real steering signal below.
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const [{ data: allBrands }, { data: rejectedBrands }, { data: approvedBrands }, { data: handPickedBrands }] = await Promise.all([
       admin.from('brands').select('domain'),
       admin.from('brands').select('name, judge_reasoning, rejection_note').eq('status', 'rejected').order('created_at', { ascending: false }).limit(100),

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { blurhashMany } from './blurhash.ts';
+import { authorize, liveAuthDeps, requiredAccess } from '../_shared/catalog-auth.ts';
 import { checkProducts } from './linkcheck.ts';
 import { fullSizeShopifyImage } from './shopifyimage.ts';
 
@@ -1031,8 +1032,8 @@ function isExcludedProduct(productName: string): boolean {
 // (with Sam's actual status, not just the judge's verdict) so judging
 // patterns can be reviewed and the RUBRIC corrected without needing a
 // dashboard screenshot each time. Uses the service-role key internally, so
-// this bypasses RLS the same way writes already do — it's reachable with
-// just the anon key, same as the rest of this function.
+// this bypasses RLS the same way writes already do — which is why it needs
+// Sam's session or the cron secret, like the rest of this function.
 async function getSummary(admin: AdminClient) {
   const { data } = await admin
     .from('brands')
@@ -1117,25 +1118,17 @@ function respond(body: unknown, status = 200): Response {
   });
 }
 
-// Server-side admin check for actions that write data (review_decision) or
-// expose pre-review brand reasoning (list_pending) — brands.judge_reasoning
-// for pending/rejected brands isn't public (RLS only exposes approved), so
-// this can't be a client-side isAdmin check alone. Verifies the caller's own
-// session JWT against their actual email, via Supabase Auth, not a
-// client-supplied flag.
-const ADMIN_EMAIL = 'samphoffer@gmail.com';
-async function requireAdmin(req: Request, admin: AdminClient): Promise<{ id: string } | null> {
-  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!jwt) return null;
-  const { data, error } = await admin.auth.getUser(jwt);
-  if (error || !data.user || data.user.email !== ADMIN_EMAIL) return null;
-  return { id: data.user.id };
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return respond({}, 200);
   try {
     const body = await req.json();
+
+    // Every action needs Sam's session or the scheduled jobs' secret, apart
+    // from the two pg_cron pokes; see _shared/catalog-auth.ts.
+    const authAdmin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const auth = await authorize(req, requiredAccess(body ?? {}), liveAuthDeps(authAdmin.auth));
+    if ('status' in auth) return respond({ error: 'Unauthorized' }, auth.status);
+    const caller = auth.caller;
 
     if (body.action === 'summary') {
       const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -1145,8 +1138,6 @@ Deno.serve(async (req) => {
     // List brands awaiting review — used by the in-app review queue.
     if (body.action === 'list_pending') {
       const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-      const caller = await requireAdmin(req, admin);
-      if (!caller) return respond({ error: 'Unauthorized' }, 403);
 
       const { data, error } = await admin
         .from('brands')
@@ -1162,8 +1153,6 @@ Deno.serve(async (req) => {
     // stale client list can't re-decide something already resolved.
     if (body.action === 'review_decision') {
       const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-      const caller = await requireAdmin(req, admin);
-      if (!caller) return respond({ error: 'Unauthorized' }, 403);
 
       const { brand_id, decision, note } = body;
       if (!brand_id || (decision !== 'approve' && decision !== 'reject')) {
@@ -1175,7 +1164,7 @@ Deno.serve(async (req) => {
         .from('brands')
         .update({
           status,
-          approved_by: decision === 'approve' ? caller.id : null,
+          approved_by: decision === 'approve' && caller.kind === 'admin' ? caller.id : null,
           approved_at: decision === 'approve' ? new Date().toISOString() : null,
           // The real reason a human overrode the queue, distinct from
           // judge_reasoning (the AI's own reasoning at judgment time, which

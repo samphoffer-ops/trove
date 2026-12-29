@@ -1,3 +1,4 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/lib/profiles';
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { Product, Share } from '@/types';
@@ -26,7 +27,7 @@ export const useShareStore = create<ShareState>((set, get) => ({
     if (!user) return;
     const { data } = await supabase
       .from('shares')
-      .select('*, profiles!shares_sender_id_fkey(*)')
+      .select(`*, profiles!shares_sender_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
       .eq('recipient_id', user.id)
       .order('created_at', { ascending: false });
     const inbox = (data ?? []) as Share[];

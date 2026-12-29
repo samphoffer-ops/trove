@@ -1,3 +1,4 @@
+import { PUBLIC_PROFILE_COLUMNS } from '@/lib/profiles';
 import { supabase } from '@/lib/supabase';
 import { Profile } from '@/types';
 
@@ -59,7 +60,7 @@ export async function unblockUser(userId: string): Promise<string | null> {
 export async function fetchBlockedAccounts(): Promise<Profile[]> {
   const { data } = await supabase
     .from('user_blocks')
-    .select('created_at, profiles!user_blocks_blocked_id_fkey(*)')
+    .select(`created_at, profiles!user_blocks_blocked_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
     .order('created_at', { ascending: false });
   return ((data ?? []) as unknown as { profiles: Profile | null }[])
     .map(row => row.profiles)
