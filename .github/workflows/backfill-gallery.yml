@@ -12,6 +12,11 @@ name: Backfill product galleries
 # Safe to re-run: only rows whose `images` is still empty are touched.
 #
 # Three failed calls in a row for a brand move on to the next brand.
+#
+# Four jobs run side by side, each with its own quarter of the brands, so
+# no store ever gets more than one job's requests. From the edge most
+# Shopify stores don't answer products.json, so it's mostly the page path
+# (~2,000 products in ~27 min per brand); sharded, all brands take ~4 h.
 
 on:
   workflow_dispatch:
@@ -33,6 +38,10 @@ jobs:
   backfill:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - name: Check CATALOG_CRON_SECRET is set
         run: '[ -n "$CATALOG_CRON_SECRET" ] || { echo "CATALOG_CRON_SECRET repo secret is missing"; exit 1; }'
@@ -40,6 +49,7 @@ jobs:
       - name: Backfill galleries
         env:
           BRAND_FILTER: ${{ inputs.brand }}
+          SHARD: ${{ matrix.shard }}
         run: |
           call() {
             curl -s -X POST "$SUPABASE_URL/functions/v1/catalog-intake" \
@@ -51,8 +61,9 @@ jobs:
           FILTER=""
           [ -n "$BRAND_FILTER" ] && FILTER="&name=ilike.*$(jq -rn --arg s "$BRAND_FILTER" '$s|@uri')*"
           curl -s "$SUPABASE_URL/rest/v1/brands?select=id,name&status=eq.approved&order=name$FILTER" \
-            -H "apikey: $SUPABASE_ANON_KEY" | jq -r '.[] | "\(.id)\t\(.name)"' > brands.tsv
-          echo "$(wc -l < brands.tsv) brands"
+            -H "apikey: $SUPABASE_ANON_KEY" | jq -r '.[] | "\(.id)\t\(.name)"' \
+            | awk -v s="$SHARD" '(NR - 1) % 4 == s' > brands.tsv
+          echo "shard $SHARD: $(wc -l < brands.tsv) brands"
           TOTAL=0
           while IFS=$'\t' read -r ID NAME; do
             AFTER=""
