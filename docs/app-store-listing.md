@@ -6,8 +6,7 @@ yet. Every answer cites the code or the evidence behind it, as of `main` at `edb
 (2026-12-28).
 
 Sam answered the open questions on 2026-12-29. Their answers are in "Sam's answers"
-directly below and are folded into the sections that follow. Only the name and the
-subtitle are still open.
+directly below and are folded into the sections that follow. Nothing is still open.
 
 ---
 
@@ -20,10 +19,10 @@ rejection-and-resubmit cycle.
 
 | Question | Answer |
 | --- | --- |
-| Name | **Open.** Sam is still thinking. Plain "Trove" is effectively taken: 26 live App Store apps start with "Trove", including the shopping app "TROVE: Shop With Clarity". The name needs a suffix, for example "Trove: …". |
-| Subtitle | **Open.** Sam is still thinking. The drafts below were not chosen. |
+| Name | **Trove: Discover New Brands** (26). Plain "Trove" is effectively taken: 26 live App Store apps start with "Trove", including the shopping app "TROVE: Shop With Clarity". None of them uses this name. App Store Connect makes the final uniqueness check when the record is created (#37). |
+| Subtitle | **Independent fashion, for you** (28). |
 | Category | **Primary Lifestyle, secondary Shopping.** |
-| Keywords | Draft with `designer,boutique` swapped for `indie,sustainable` (100 characters). Re-check for overlap once the name and subtitle are set. |
+| Keywords | `clothing,clothes,small labels,indie,sustainable,style,outfits,menswear,womenswear,wishlist,moodboard` (100). Sam swapped `designer,boutique` for `indie,sustainable`; `fashion` became `clothes` because the subtitle already has "fashion". |
 | Copyright | **2027 Sam Hoffer.** Sam is enrolled as an individual, so the seller line also shows their personal name. |
 | Apple Developer Program | Active, individual, in Sam's own name (#16). |
 | Support URL | `https://shoptrove.app/contact`. Mail works now: Google Workspace is connected (MX `smtp.google.com`, SPF set, checked 2026-12-29). `hello@`, `support@` and `privacy@` all reach Sam. |
@@ -40,7 +39,7 @@ rejection-and-resubmit cycle.
 
 ### Before submitting on Jan 8
 
-- [ ] Name and subtitle chosen; name confirmed free in App Store Connect (#37)
+- [ ] Name confirmed free when the App Store Connect record is created (#37)
 - [ ] Privacy policy text approved and live (#19)
 - [ ] Six screenshots built and uploaded (#38)
 - [ ] Demo account created and seeded; review notes entered (#42)
@@ -52,14 +51,14 @@ rejection-and-resubmit cycle.
 
 ### Name
 
-**Open: Sam is choosing** (30 characters max). The listing name has to be unique on
-the App Store, and plain "Trove" is effectively taken (see "Sam's answers"). Sam
-didn't pick "Trove: Independent Clothing", "Trove: Independent Brands" or "Trove – Small
+**Trove: Discover New Brands** (26; 30 characters max), chosen by Sam on 2026-12-29.
+The listing name has to be unique on the App Store, and plain "Trove" is effectively
+taken (see "Sam's answers"). Sam didn't pick "Trove: Independent Clothing", "Trove: Independent Brands" or "Trove – Small
 Label Clothing".
 
 ### Subtitle (30 characters max)
 
-**Open: Sam is choosing.** None of these drafts was picked:
+**Independent fashion, for you** (28), chosen by Sam. Earlier drafts, not used:
 
 - Independent brands, your taste (30)
 - Clothes from small labels (25)
@@ -127,10 +126,10 @@ What each claim rests on:
 ### Keywords (100 characters max, comma-separated)
 
 ```
-clothing,fashion,small labels,indie,sustainable,style,outfits,menswear,womenswear,wishlist,moodboard
+clothing,clothes,small labels,indie,sustainable,style,outfits,menswear,womenswear,wishlist,moodboard
 ```
 
-(100, Sam's pick: `indie,sustainable` in place of `designer,boutique`) No spaces after commas, since spaces count toward the limit. Leaves out "Trove",
+(100. Sam's pick: `indie,sustainable` in place of `designer,boutique`, and `clothes` in place of `fashion`, which the subtitle covers.) No spaces after commas, since spaces count toward the limit. Leaves out "Trove",
 "independent", "brands" and "taste", which the name and subtitle already cover.
 
 ### URLs
@@ -321,7 +320,4 @@ Put this in the review notes:
 
 ## Open questions for Sam
 
-Answered on 2026-12-29; see "Sam's answers" at the top. Still open:
-
-1. **Name.** Plain "Trove" is effectively taken, so it needs a suffix.
-2. **Subtitle.** None of the drafts was picked.
+None. All of them were answered on 2026-12-29; see "Sam's answers" at the top.
