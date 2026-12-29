@@ -16,6 +16,8 @@ interface BoardState {
   createBoard:    (name: string, product?: Product, isPublic?: boolean) => Promise<Board | null>;
   /** Owner only (#201). Returns an error message, or null. */
   updateBoard:    (boardId: string, changes: { name?: string; is_public?: boolean }) => Promise<string | null>;
+  /** Owner only (#240). Returns an error message, or null. */
+  deleteBoard:    (boardId: string) => Promise<string | null>;
   addToBoard:     (boardId: string, product: Product) => Promise<void>;
   removeFromBoard:(boardId: string, productId: string) => Promise<void>;
   setCover:       (boardId: string, productId: string) => Promise<void>;
@@ -92,6 +94,33 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     const { error } = await supabase.from('boards').update(changes).eq('id', boardId);
     if (error) return error.message;
     set(state => ({ boards: state.boards.map(b => (b.id === boardId ? { ...b, ...changes } : b)) }));
+    return null;
+  },
+
+  // Owner only (#240; boards_delete RLS is auth.uid() = user_id). The row's
+  // delete cascades to board_items and board_collaborators, and the public
+  // link stops resolving with it. An uploaded cover photo lives in the
+  // public board-covers bucket, so it goes too, and first: its delete policy
+  // looks the board up. Optimistic, so the Boards tab drops it at once; a
+  // failed delete brings it back with the refetch.
+  async deleteBoard(boardId) {
+    set(state => ({ boards: state.boards.filter(b => b.id !== boardId) }));
+
+    const covers = await supabase.storage.from('board-covers').list(boardId);
+    const paths = (covers.data ?? []).map(f => `${boardId}/${f.name}`);
+    if (paths.length) {
+      const { error } = await supabase.storage.from('board-covers').remove(paths);
+      if (error) console.error('deleteBoard (cover):', error);
+    }
+
+    // RLS hides a row it won't let you delete rather than erroring, so ask
+    // for the deleted id back: none means nothing was deleted.
+    const { data, error } = await supabase.from('boards').delete().eq('id', boardId).select('id');
+    if (error || !data?.length) {
+      if (paths.length) await supabase.from('boards').update({ cover_image_url: null }).eq('id', boardId);
+      await get().fetchBoards();
+      return error?.message ?? 'Only the board\'s owner can delete it.';
+    }
     return null;
   },
 

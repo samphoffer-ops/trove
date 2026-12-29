@@ -16,7 +16,7 @@ import { WebFrame } from '@/components/WebFrame';
 import { arrangeBoard, arrangeRows, leadHeight, sizeRow, BoardRow } from '@/lib/boardLayout';
 import { goBack, openProduct } from '@/lib/navigation';
 import { pickAndUploadImage } from '@/lib/uploadImage';
-import { notify } from '@/lib/alerts';
+import { notify, confirmAction } from '@/lib/alerts';
 import * as haptics from '@/lib/haptics';
 
 // Board detail (#228, docs/design-spec.md §7 Boards): a page from a magazine,
@@ -39,11 +39,12 @@ export default function BoardDetail() {
   const { user } = useAuthStore();
   const { currency } = useCountry();
   const rates = useCurrencyStore(s => s.rates);
-  const { fetchBoardById, getBoardItems, getSoldOutIds, setCover, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased } = useBoardStore();
+  const { fetchBoardById, getBoardItems, getSoldOutIds, setCover, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased, deleteBoard } = useBoardStore();
   const [board,      setBoard]      = useState<Board | null>(null);
   const [items,      setItems]      = useState<BoardItem[]>([]);
   const [soldOut,    setSoldOut]    = useState<Set<string>>(() => new Set());
   const [menu,       setMenu]       = useState<MenuTarget | null>(null);
+  const [boardMenu,  setBoardMenu]  = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [pageWidth,  setPageWidth]  = useState(0);
   // Each image's real shape (width / height) once it loads; until then the
@@ -163,6 +164,50 @@ export default function BoardDetail() {
     }
   }
 
+  // The board's own menu (#240), the owner's alone: editing the name and
+  // privacy (#201), and deleting it, in red, like an album's menu in Photos.
+  function boardMenuOptions() {
+    return [
+      { label: 'Edit board', run: () => router.push({ pathname: '/board/edit', params: { id: board!.id } }) },
+      { label: 'Delete board', destructive: true, run: confirmDelete },
+    ];
+  }
+
+  function openBoardMenu() {
+    haptics.quickActionsOpen();
+    if (Platform.OS === 'ios') {
+      const opts = boardMenuOptions();
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: [...opts.map(o => o.label), 'Cancel'],
+          destructiveButtonIndex: opts.findIndex(o => o.destructive),
+          cancelButtonIndex: opts.length,
+        },
+        btn => opts[btn]?.run(),
+      );
+    } else {
+      setBoardMenu(true);
+    }
+  }
+
+  function confirmDelete() {
+    const target = board!;
+    confirmAction(
+      `Delete “${target.name}”?`,
+      'The board and the pieces saved to it will be removed, and its link will stop working. This can\'t be undone.',
+      'Delete board',
+      async () => {
+        haptics.boardDeleted();
+        // The store drops the board before the delete resolves, so the
+        // Boards tab is already without it when it comes back into view.
+        const done = deleteBoard(target.id);
+        router.dismissTo('/(tabs)/boards');
+        const error = await done;
+        if (error) notify('Couldn\'t delete board', error);
+      },
+    );
+  }
+
   // A sold-out piece's tap offers what's left to do with it; viewers can't
   // remove, so for them a tap just opens the details.
   function openPiece(item: BoardItem) {
@@ -219,18 +264,10 @@ export default function BoardDetail() {
                 <CameraIcon size={18} />
               </Pressable>
             )}
-            {/* Name and privacy (#201): the owner's alone, not an editor's */}
+            {/* Edit and delete (#201, #240): the owner's alone, not an editor's */}
             {isOwner && (
-              <Pressable
-                style={styles.textBtn}
-                onPress={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Edit board"
-              >
-                {/* Header controls cap their text like iOS toolbar buttons, so
-                    the largest Dynamic Type sizes don't overflow the pill. */}
-                <Text style={styles.textBtnText} maxFontSizeMultiplier={1.4}>Edit</Text>
+              <Pressable style={styles.iconBtn} onPress={openBoardMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Board options">
+                <DotsIcon color={Colors.text} size={18} />
               </Pressable>
             )}
           </View>
@@ -268,6 +305,11 @@ export default function BoardDetail() {
           </View>
         )}
       </ScrollView>
+      <ActionSheet
+        visible={boardMenu}
+        onCancel={() => setBoardMenu(false)}
+        options={boardMenuOptions().map(o => ({ label: o.label, destructive: o.destructive, onPress: o.run }))}
+      />
       <ActionSheet
         visible={!!menu}
         onCancel={() => setMenu(null)}
@@ -341,8 +383,6 @@ const styles = StyleSheet.create({
   topRow:     { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.screen },
   iconBtn:    { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   topActions: { flexDirection: 'row', gap: Spacing[3] },
-  textBtn:    { minHeight: 36, paddingHorizontal: Spacing[5], borderRadius: 18, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
-  textBtnText:{ ...Typography.cardTitle, color: Colors.text },
   masthead:   { paddingHorizontal: Spacing.screen, paddingTop: Spacing[5] },
   name:       { ...Typography.displayXl, color: Colors.text },
   owner:      { ...Typography.subhead, color: Colors.text, marginTop: Spacing[2] },
