@@ -5,7 +5,7 @@
 // The mark is read from src/components/markPaths.ts and the colors from
 // src/lib/theme.ts, so the icon follows the artwork and tokens if they change.
 // Nothing here draws the mark: it places the existing path on a canvas.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -117,14 +117,40 @@ function render(file, opts, opaque) {
 
 // --- Icons ----------------------------------------------------------------
 
-// iOS light (default) and the top-level icon: cream mark on ink, matching the
+// The top-level icon (Android fallback, web): cream mark on ink, matching the
 // launch screen so opening the app reads as one continuous moment.
 render('icon.png', { markHeight: IOS_MARK_HEIGHT, fill: CREAM, background: INK }, true);
-// iOS 18 dark: the mark alone; iOS supplies its own dark background.
-render('icon-dark.png', { markHeight: IOS_MARK_HEIGHT, fill: CREAM }, false);
-// iOS 18 tinted: a white mark on transparent; iOS tints it by luminance.
-render('icon-tinted.png', { markHeight: IOS_MARK_HEIGHT, fill: '#FFFFFF' }, false);
 // Android adaptive foreground (background is android.adaptiveIcon.backgroundColor).
 render('android-icon-foreground.png', { markHeight: ANDROID_MARK_HEIGHT, fill: CREAM }, false);
 // Android 13+ themed icon.
 render('android-icon-monochrome.png', { markHeight: ANDROID_MARK_HEIGHT, fill: '#FFFFFF' }, false);
+
+// --- iOS 26+ Icon Composer document -----------------------------------------
+
+// assets/app.icon is what ios.icon points at. iOS renders every appearance
+// (default, dark, tinted, clear) from its layers, so the mark stays visible in
+// tinted-light mode, where a white-on-transparent PNG vanished (#241).
+// Background: a solid ink fill. Foreground: one layer, the cream mark as an
+// SVG on the same 1024 canvas and at the same size as icon.png.
+function srgb(hex) {
+  const c = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5));
+  return `srgb:${c.join(',')},1.00000`;
+}
+const ICON = resolve(ASSETS, 'app.icon');
+rmSync(ICON, { recursive: true, force: true });
+mkdirSync(resolve(ICON, 'Assets'), { recursive: true });
+writeFileSync(resolve(ICON, 'Assets/mark.svg'), svg({ markHeight: IOS_MARK_HEIGHT, fill: CREAM }) + '\n');
+const iconJson = {
+  fill: { solid: srgb(INK) },
+  groups: [
+    {
+      layers: [{ 'image-name': 'mark.svg', name: 'mark', glass: false }],
+      shadow: { kind: 'neutral', opacity: 0.5 },
+      // Off, so the mark stays the full cream rather than see-through glass.
+      translucency: { enabled: false, value: 0.5 },
+    },
+  ],
+  'supported-platforms': { squares: ['iOS'] },
+};
+writeFileSync(resolve(ICON, 'icon.json'), JSON.stringify(iconJson, null, 2) + '\n');
+console.log('assets/app.icon');
