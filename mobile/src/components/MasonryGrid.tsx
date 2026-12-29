@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { View, StyleSheet, useWindowDimensions, Platform } from 'react-native';
 import { Spacing } from '@/lib/theme';
+import type { BlockRootProps } from './FeedImpressions';
 
 // Mobile-first 2-column masonry, same as before — but on a wide web viewport,
 // fixing the column count at 2 is what made cards balloon to ~900px wide.
@@ -20,9 +21,11 @@ interface Props<T> {
   itemHeight?: (item: T) => number;
   horizontalPadding?: number;
   gap?: number;
+  // The feed's impression tracking (FeedImpressions.tsx) measures this root.
+  rootProps?: BlockRootProps;
 }
 
-export function MasonryGrid<T>({ items, keyExtractor, renderItem, itemHeight, horizontalPadding = Spacing.screen, gap = Spacing.gutter }: Props<T>) {
+export function MasonryGrid<T>({ items, keyExtractor, renderItem, itemHeight, horizontalPadding = Spacing.screen, gap = Spacing.gutter, rootProps }: Props<T>) {
   const { width } = useWindowDimensions();
   // Web's static export prerenders this in Node (no real window), where
   // useWindowDimensions falls back to a value that never matches a real
@@ -50,7 +53,7 @@ export function MasonryGrid<T>({ items, keyExtractor, renderItem, itemHeight, ho
   });
 
   return (
-    <View style={[styles.grid, { gap, paddingHorizontal: horizontalPadding, maxWidth: MAX_GRID_WIDTH }]}>
+    <View {...rootProps} style={[styles.grid, { gap, paddingHorizontal: horizontalPadding, maxWidth: MAX_GRID_WIDTH }]}>
       {cols.map((col, i) => (
         <View key={i} style={styles.col}>
           {col.map(item => <View key={keyExtractor(item)}>{renderItem(item)}</View>)}

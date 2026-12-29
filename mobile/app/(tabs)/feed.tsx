@@ -20,6 +20,8 @@ import { Colors, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/li
 import * as haptics from '@/lib/haptics';
 import { openSaveSheet } from '@/lib/navigation';
 import { BrandCapQueue } from '@/lib/brandCap';
+import { newFeedId, FeedSlot, FeedSection } from '@/lib/impressions';
+import { useFeedImpressions, FeedImpressionsProvider, ImpressionBlock, ImpressionCell } from '@/components/FeedImpressions';
 
 // A bento block follows each grid segment; segment lengths cycle through
 // this list so blocks land every 8–12 cards (docs/design-spec.md §7 Feed)
@@ -129,6 +131,13 @@ function resolveEdits(products: Product[], followedBrandIds: Set<string>, size: 
   return edits;
 }
 
+// Impression section for a bento, from its key (bento-${edit.key}).
+function bentoSection(key: string): FeedSection {
+  if (key === 'bento-just-in') return 'just_in';
+  if (key.startsWith('bento-new-from-')) return 'new_from_brand';
+  return 'edit';
+}
+
 type FeedBlock =
   | { type: 'grid';  key: string; items: Product[] }
   | { type: 'bento'; key: string; title: string; items: Product[] };
@@ -221,6 +230,23 @@ export default function FeedScreen() {
   );
   const hasMore = visibleCount < totalGridCards;
 
+  // Impressions (#226): one feed id per fetched feed, and each card's slot
+  // in the order the feed lays cards out (rank order; masonry columns
+  // shuffle it visually). Stable objects, so cells only re-measure when
+  // their slot actually changes.
+  const feedId = useMemo(newFeedId, [allProducts]);
+  const slots = useMemo(() => {
+    const map = new Map<string, FeedSlot>();
+    let position = 0;
+    for (const block of pagedBlocks) {
+      const section = block.type === 'grid' ? 'grid' : bentoSection(block.key);
+      for (const p of block.items) map.set(p.id, { feedId, position: position++, section });
+    }
+    return map;
+  }, [pagedBlocks, feedId]);
+  const slotOf = useCallback((id: string) => slots.get(id) ?? null, [slots]);
+  const impressions = useFeedImpressions(slotOf, headerInset);
+
   const isLoading = !firstFetchDone || (productsLoading && feedProducts.length === 0);
   const isEmpty = !isLoading && feedProducts.length === 0;
 
@@ -234,6 +260,7 @@ export default function FeedScreen() {
 
   function handleScroll(e: any) {
     const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    impressions.onScroll(contentOffset.y, layoutMeasurement.height);
     if (hasMore && layoutMeasurement.height + contentOffset.y >= contentSize.height - 600) {
       // onScroll fires every frame (parallax needs it); only grow once per render
       setVisibleCount(c => c === visibleCount ? c + PAGE_SIZE : c);
@@ -287,6 +314,7 @@ export default function FeedScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} progressViewOffset={headerInset} />}
         contentContainerStyle={[isEmpty ? styles.contentEmpty : [styles.content, { paddingTop: headerInset }], webColumn()]}
         onScroll={handleScroll}
+        onLayout={impressions.onViewportLayout}
         scrollEventThrottle={16}
       >
         {isLoading ? (
@@ -302,25 +330,35 @@ export default function FeedScreen() {
             {/* Masthead: the feed's opening, so the grid doesn't start cold */}
             {masthead}
             {/* Each block is a direct child of the scroll content: bentos read their own y for parallax */}
-            {pagedBlocks.map(block => block.type === 'grid' ? (
-              <MasonryGrid
-                key={block.key}
-                items={block.items}
-                keyExtractor={p => p.id}
-                itemHeight={p => p.ratio}
-                renderItem={p => <ProductCard product={p} saved={isProductSaved(p.id)} onSave={openSaveSheet} onQuickActions={handleQuickActions} />}
-              />
-            ) : (
-              <EditorialBento
-                key={block.key}
-                title={block.title}
-                products={block.items}
-                scrollY={scrollY}
-                isSaved={isProductSaved}
-                onSave={openSaveSheet}
-                onQuickActions={handleQuickActions}
-              />
-            ))}
+            <FeedImpressionsProvider value={impressions.value}>
+              {pagedBlocks.map(block => (
+                <ImpressionBlock key={block.key} blockKey={block.key}>
+                  {rootProps => block.type === 'grid' ? (
+                    <MasonryGrid
+                      rootProps={rootProps}
+                      items={block.items}
+                      keyExtractor={p => p.id}
+                      itemHeight={p => p.ratio}
+                      renderItem={p => (
+                        <ImpressionCell productId={p.id}>
+                          <ProductCard product={p} saved={isProductSaved(p.id)} onSave={openSaveSheet} onQuickActions={handleQuickActions} />
+                        </ImpressionCell>
+                      )}
+                    />
+                  ) : (
+                    <EditorialBento
+                      rootProps={rootProps}
+                      title={block.title}
+                      products={block.items}
+                      scrollY={scrollY}
+                      isSaved={isProductSaved}
+                      onSave={openSaveSheet}
+                      onQuickActions={handleQuickActions}
+                    />
+                  )}
+                </ImpressionBlock>
+              ))}
+            </FeedImpressionsProvider>
 
             {hasMore
               ? <ActivityIndicator color={Colors.textLight} style={styles.pageLoad} />

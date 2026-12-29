@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { blurhashMany } from './blurhash.ts';
 import { checkProducts } from './linkcheck.ts';
+import { fullSizeShopifyImage } from './shopifyimage.ts';
 
 // What createClient() returns for an untyped database. ReturnType<typeof
 // createClient> infers `unknown` for the schema, which types every table
@@ -654,7 +655,8 @@ async function refreshBrand(admin: AdminClient, brand: any, fx: Record<string, n
     const id = `${slugify(brand.name)}-${slugify(p.handle)}`;
     rows.set(id, { // Map, not array — a duplicate id within one upsert statement is a hard Postgres error
       id, brand_id: brand.id, brand: brand.name, name: p.name, price: p.price, prices: p.prices,
-      image: p.image, images: p.images ?? [], ratio: p.ratio, url: p.url, description: p.description,
+      // Full-size originals, not Shopify's 100px `_small` renditions (#234).
+      image: fullSizeShopifyImage(p.image), images: (p.images ?? []).map(fullSizeShopifyImage), ratio: p.ratio, url: p.url, description: p.description,
       category: classifyCategory(p.name, brand.matched_categories?.[0] ?? null),
       source: 'auto_scrape', status: 'active', removed_at: null, last_seen_at: now,
     });
