@@ -10,7 +10,6 @@ const NAV_LINKS = [
   { href: '/features' as const,  label: 'features' },
   { href: '/about' as const,     label: 'about' },
   { href: '/faq' as const,       label: 'faq' },
-  { href: '/for-brands' as const,label: 'for brands' },
 ];
 
 const MAX_WIDTH = 1080;

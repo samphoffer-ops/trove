@@ -16,6 +16,8 @@ desktop app. It was on GitHub Pages and now moves to Vercel (#252).
   Store listing), plus `/features`, `/about`, `/faq`, `/sign-in`, and the app's routes.
 - Deep links such as `/product/<id>` now return HTTP 200. On GitHub Pages they came
   back as HTTP 404 through the `404.html` fallback.
+- `/for-brands` is hidden for 1.0: it's out of the nav and redirects to `/`, because
+  it describes commission terms that aren't live (#252). The page file stays for v1.1.
 - Each page has its own title, description and link-preview tags in the HTML.
 
 ## Steps for Sam
