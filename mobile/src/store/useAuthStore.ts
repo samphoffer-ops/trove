@@ -4,6 +4,13 @@ import { supabase } from '@/lib/supabase';
 import { Profile } from '@/types';
 import { unregisterPushToken } from '@/lib/push';
 
+export interface OnboardingAnswers {
+  yes: string[];                 // product ids answered yes
+  no: string[];                  // product ids answered no
+  neverShowStyles: string[];
+  neverShowCategories: string[];
+}
+
 interface AuthState {
   session:        Session | null;
   user:           User | null;
@@ -12,7 +19,10 @@ interface AuthState {
   profileLoading: boolean;
   setSession:     (s: Session | null) => void;
   fetchProfile:   () => Promise<Profile | null>;
-  completeOnboarding: (selections: { brands: string[]; styles: string[]; categories: string[] }) => Promise<void>;
+  completeOnboarding: (
+    selections: { brands: string[]; styles: string[]; categories: string[] },
+    answers: OnboardingAnswers,
+  ) => Promise<void>;
   updateProfile:  (fields: Partial<Profile>) => Promise<{ error?: string }>;
   signOut:        () => Promise<void>;
   deleteAccount:  () => Promise<{ error?: string }>;
@@ -48,20 +58,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return profile;
   },
 
-  async completeOnboarding({ brands, styles, categories }) {
+  async completeOnboarding({ brands, styles, categories }, answers) {
     const { user } = get();
     if (!user) return;
-    const { data } = await supabase
-      .from('profiles')
-      .update({
-        taste_brands:            brands,
-        taste_styles:            styles,
-        taste_categories:        categories,
-        onboarding_completed_at: new Date().toISOString(),
-      })
-      .eq('id', user.id)
-      .select()
-      .single();
+    // The full answers go to the private taste_answers row (migration 064),
+    // where ranking reads them: yes picks seed the taste vector, no picks
+    // push away from it, never-show is a hard filter. Only these columns
+    // are written, so a "Show me everything" choice stays as it was.
+    const [{ data }, answersRes] = await Promise.all([
+      supabase
+        .from('profiles')
+        .update({
+          taste_brands:            brands,
+          taste_styles:            styles,
+          taste_categories:        categories,
+          onboarding_completed_at: new Date().toISOString(),
+        })
+        .eq('id', user.id)
+        .select()
+        .single(),
+      supabase
+        .from('taste_answers')
+        .upsert({
+          user_id:               user.id,
+          onboarding_yes:        answers.yes,
+          onboarding_no:         answers.no,
+          never_show_styles:     answers.neverShowStyles,
+          never_show_categories: answers.neverShowCategories,
+          updated_at:            new Date().toISOString(),
+        }, { onConflict: 'user_id' }),
+    ]);
+    // Not fatal: the feed still ranks from tags and later signals.
+    if (answersRes.error) console.error('taste_answers:', answersRes.error);
     if (data) set({ profile: data as Profile });
   },
 
