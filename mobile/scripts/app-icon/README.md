@@ -14,9 +14,8 @@ It writes to `mobile/assets/`:
 
 | File | Used by | Contents |
 | --- | --- | --- |
-| `icon.png` | `icon`, `ios.icon.light` | Cream mark on ink, 1024×1024, RGB (no alpha) |
-| `icon-dark.png` | `ios.icon.dark` (iOS 18) | Cream mark on transparent; iOS adds the dark background |
-| `icon-tinted.png` | `ios.icon.tinted` (iOS 18) | White mark on transparent; iOS tints it |
+| `app.icon/` | `ios.icon` | Icon Composer document: ink fill plus one layer, the cream mark as SVG. iOS renders default, dark, tinted and clear from it |
+| `icon.png` | `icon` | Cream mark on ink, 1024×1024, RGB (no alpha) |
 | `android-icon-foreground.png` | `android.adaptiveIcon.foregroundImage` | Cream mark inside the adaptive safe zone |
 | `android-icon-monochrome.png` | `android.adaptiveIcon.monochromeImage` | White mark for Android 13+ themed icons |
 
@@ -29,3 +28,15 @@ The mark is the smoothed drawing because it is about 35pt tall on the home
 screen, and `TroveMark` switches to that drawing below 64pt. It fills 58% of
 the iOS canvas, which keeps it inside Apple's icon grid circle, and 40% of the
 Android foreground, which keeps it inside the 66/108 safe zone.
+
+`app.icon` replaced the separate dark and tinted PNGs (#241). On iOS 26 the
+tinted-light appearance sets a pale background behind the icon, so a white mark
+on transparent disappeared. To check every appearance without a build:
+
+```bash
+ictool="/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
+for r in Default Dark TintedLight TintedDark ClearLight ClearDark; do
+  "$ictool" ../../assets/app.icon --export-image --output-file /tmp/$r.png \
+    --platform iOS --rendition $r --width 256 --height 256 --scale 1
+done
+```
