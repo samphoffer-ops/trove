@@ -23,6 +23,11 @@ export function saveToBoard() {
   fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
 }
 
+/** Board deleted (#240). Not a table row: a light tap, like Save to Board. */
+export function boardDeleted() {
+  fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+}
+
 /** "Not for me". */
 export function notForMe() {
   fire(() => Haptics.impactAsync(SOFT));
