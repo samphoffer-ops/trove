@@ -87,7 +87,7 @@ export function ProductCard({ product, saved, onSave, onQuickActions }: Props) {
         ) : (
           <Text style={[styles.brand, styles.brandLink]} numberOfLines={1}>{product.brand}</Text>
         )}
-        <Text style={styles.price}>{formatPrice(product)}</Text>
+        <Text style={styles.price} numberOfLines={1}>{formatPrice(product)}</Text>
       </View>
     </Pressable>
   );
@@ -128,8 +128,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     paddingTop:        Spacing[2],
   },
+  // Brand gives way, price never does: a long brand name truncates with an
+  // ellipsis before it can reach the price on the same row.
   brandLink: {
     flexShrink: 1,
+    minWidth:   0,
   },
   brand: {
     ...Typography.label,
@@ -139,5 +142,6 @@ const styles = StyleSheet.create({
     ...Typography.price,
     color:      Colors.textMuted,
     marginLeft: 'auto',
+    flexShrink: 0,
   },
 });

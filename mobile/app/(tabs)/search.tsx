@@ -14,6 +14,8 @@ import { MasonryGrid } from '@/components/MasonryGrid';
 import { ShareSheet } from '@/components/ShareSheet';
 import { QuickActionsMenu, QuickAction } from '@/components/QuickActionsMenu';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
+import { ScrollEdgeTop } from '@/components/ScrollEdge';
+import { useTabBarInset } from '@/components/TabBarInset';
 import { webColumn } from '@/components/WebFrame';
 import { Product, Profile } from '@/types';
 import { Colors, Radius, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/lib/theme';
@@ -97,8 +99,10 @@ export default function SearchScreen() {
   const products = searchResults.slice(0, visibleCount);
   const hasMore = visibleCount < searchResults.length;
   const hasQuery = query.trim().length > 0;
-  // Content starts below the floating glass header, then scrolls under it.
+  // Content starts below the floating glass header, then scrolls under it,
+  // and ends clear of the floating tab bar and search button.
   const headerInset = insets.top + GLASS_HEADER_HEIGHT;
+  const tabBarInset = useTabBarInset();
 
   function handleQuickActions(product: Product, anchor: { x: number; y: number }) {
     setQuickActions({ product, anchor });
@@ -132,7 +136,7 @@ export default function SearchScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={[{ paddingTop: headerInset, paddingBottom: insets.bottom + 100 }, webColumn()]}
+        contentContainerStyle={[{ paddingTop: headerInset, paddingBottom: tabBarInset + Spacing[6] }, webColumn()]}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -221,6 +225,7 @@ export default function SearchScreen() {
       </ScrollView>
 
       {/* After the content so it draws on top */}
+      <ScrollEdgeTop fade={GLASS_HEADER_HEIGHT} />
       <GlassHeader />
       <ShareSheet product={shareTarget} onClose={() => setShareTarget(null)} />
       <QuickActionsMenu
