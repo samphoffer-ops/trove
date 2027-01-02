@@ -1,11 +1,12 @@
-import { ReactNode } from 'react';
+import { ReactNode, useCallback } from 'react';
 import { Pressable, StyleSheet, View, ViewStyle } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TroveLockup } from '@/components/TroveLockup';
-import { GearIcon, ProfileIcon } from '@/components/Icons';
+import { GearIcon, MessageIcon, ProfileIcon } from '@/components/Icons';
+import { useShareStore } from '@/store/useShareStore';
 import { Colors, Radius, Spacing } from '@/lib/theme';
 import { webColumn } from '@/components/WebFrame';
 
@@ -35,11 +36,18 @@ export function Glass({ style, children }: { style: ViewStyle; children: ReactNo
   );
 }
 
-// Lockup left; profile and settings right (design spec §7). On web the
+// Lockup left; messages, profile and settings right (design spec §7, with
+// the DMs button restored per #13/#94). On web the
 // controls sit in the same centered column as the screen's content, so on a
 // desktop window they line up with the grid instead of the window edges.
 export function GlassHeader({ maxWidth }: { maxWidth?: number } = {}) {
   const insets = useSafeAreaInsets();
+  const unreadCount = useShareStore(s => s.unreadCount);
+  const fetchInbox = useShareStore(s => s.fetchInbox);
+  // Refresh the unread dot whenever a screen with the header comes back into
+  // view, e.g. after reading a thread.
+  useFocusEffect(useCallback(() => { void fetchInbox(); }, [fetchInbox]));
+  const unread = unreadCount > 0;
   return (
     <View style={[styles.root, { paddingTop: insets.top + Spacing[4] }]} pointerEvents="box-none">
       <View style={[styles.row, webColumn(maxWidth)]} pointerEvents="box-none">
@@ -54,6 +62,18 @@ export function GlassHeader({ maxWidth }: { maxWidth?: number } = {}) {
         </Pressable>
 
         <View style={styles.actions}>
+          <Pressable
+            onPress={() => router.push('/inbox')}
+            accessibilityRole="button"
+            accessibilityLabel={unread ? `Messages, ${unreadCount} unread` : 'Messages'}
+          >
+            <Glass style={styles.circle}>
+              <MessageIcon color={Colors.text} size={20} />
+            </Glass>
+            {/* Outside the glass so it isn't clipped by the fallback blur's
+                rounded mask; ringed in warm white so it reads over photos. */}
+            {unread && <View style={styles.unreadDot} pointerEvents="none" />}
+          </Pressable>
           <Pressable onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile">
             <Glass style={styles.circle}>
               <ProfileIcon color={Colors.text} size={20} />
@@ -92,6 +112,19 @@ const styles = StyleSheet.create({
     borderRadius:   Radius.pill,
     alignItems:     'center',
     justifyContent: 'center',
+  },
+  // Same coral as the inbox's unread badge (inbox/index.tsx), so "unread"
+  // is one colour everywhere.
+  unreadDot: {
+    position:        'absolute',
+    top:             Spacing[1],
+    right:           Spacing[1],
+    width:           Spacing[4],
+    height:          Spacing[4],
+    borderRadius:    Radius.pill,
+    backgroundColor: Colors.accent,
+    borderWidth:     2,
+    borderColor:     Colors.bg,
   },
   fallbackClip: { overflow: 'hidden' },
   // Positioned and later in order, so it paints above the absolute blur.
