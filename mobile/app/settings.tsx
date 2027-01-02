@@ -13,6 +13,7 @@ import { useCountry } from '@/store/useCurrencyStore';
 import { useProductsStore } from '@/store/useProductsStore';
 import { fetchShowAllAudiences, setShowAllAudiences } from '@/lib/tasteAnswers';
 import * as haptics from '@/lib/haptics';
+import { usesSignInWithApple, appleCodeForAccountDeletion } from '@/lib/appleAuth';
 
 const ADMIN_EMAIL = 'samphoffer@gmail.com';
 
@@ -263,8 +264,16 @@ export default function Settings() {
       'There is no way to recover your account after this.',
       'Delete my account',
       async () => {
+        // Sign in with Apple accounts confirm with Apple once more, so the
+        // app's access to their Apple ID can be revoked (#29).
+        let appleCode: string | undefined;
+        if (usesSignInWithApple(user)) {
+          const apple = await appleCodeForAccountDeletion();
+          if (apple.cancelled) return;
+          appleCode = apple.code;
+        }
         setDeleting(true);
-        const { error } = await deleteAccount();
+        const { error } = await deleteAccount(appleCode);
         setDeleting(false);
         if (error) notify('Couldn\'t delete account', error);
       },

@@ -26,7 +26,11 @@ interface AuthState {
   ) => Promise<void>;
   updateProfile:  (fields: Partial<Profile>) => Promise<{ error?: string }>;
   signOut:        () => Promise<void>;
-  deleteAccount:  () => Promise<{ error?: string }>;
+  deleteAccount:  (appleAuthorizationCode?: string) => Promise<{ error?: string }>;
+  // Set once an account is deleted, so the SIGNED_OUT that follows shows
+  // the "account deleted" screen instead of the sign-in screen.
+  accountDeleted: boolean;
+  clearAccountDeleted: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -35,6 +39,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   profile:        null,
   loading:        true,
   profileLoading: true,
+  accountDeleted: false,
 
   setSession(session) {
     set({
@@ -112,13 +117,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ session: null, user: null, profile: null, profileLoading: false });
   },
 
-  async deleteAccount() {
+  async deleteAccount(appleAuthorizationCode) {
     // Deployed in Supabase under the name "smooth-api" (an auto-generated
     // name from the dashboard that a rename attempt didn't actually change) —
-    // the code at supabase/functions/delete-account/index.ts is what's running.
-    const { error } = await supabase.functions.invoke('smooth-api');
+    // the code at supabase/functions/delete-account/ is what's running.
+    const { error } = await supabase.functions.invoke('smooth-api', {
+      body: appleAuthorizationCode ? { apple_authorization_code: appleAuthorizationCode } : {},
+    });
     if (error) return { error: 'Something went wrong deleting your account. Please try again.' };
-    await get().signOut();
+    // The account is gone, so its session is dead: clear it on this device
+    // only (a server sign-out would fail). The push token row went with the
+    // account. The root layout's SIGNED_OUT handler opens /account-deleted.
+    set({ accountDeleted: true });
+    await supabase.auth.signOut({ scope: 'local' });
+    set({ session: null, user: null, profile: null, profileLoading: false });
     return {};
+  },
+
+  clearAccountDeleted() {
+    set({ accountDeleted: false });
   },
 }));
