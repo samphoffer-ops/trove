@@ -97,6 +97,31 @@ export default function Conversation() {
     });
   }, [userId]);
 
+  // Live thread (#93): new shares from the person on screen arrive over
+  // Realtime (066 publishes shares). RLS (shares_read) means only rows sent
+  // to me reach this channel. Each one reloads the thread, which also marks
+  // it read. After a reconnect, reload once to pick up anything missed.
+  useEffect(() => {
+    if (!user || !userId) return;
+    let subscribedOnce = false;
+    const channel = supabase
+      .channel(`thread:${user.id}:${userId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'shares', filter: `sender_id=eq.${userId}` },
+        payload => {
+          if ((payload.new as Share).recipient_id !== user.id) return;
+          void loadRef.current();
+        },
+      )
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') return;
+        if (subscribedOnce) void loadRef.current();
+        subscribedOnce = true;
+      });
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id, userId]);
+
   async function handleSend() {
     if (!reply.trim() || !userId || sending) return;
     setSending(true);
