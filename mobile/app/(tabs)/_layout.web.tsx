@@ -5,6 +5,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/lib/theme';
 import { GridIcon, BoardsIcon, SearchIcon } from '@/components/Icons';
+import { WEB_TAB_BAR } from '@/components/TabBarInset';
 
 // Web only. iOS uses NativeTabs (_layout.tsx) for the system Liquid Glass
 // bar, but NativeTabs has no real web design: its fallback is a dark
@@ -12,13 +13,13 @@ import { GridIcon, BoardsIcon, SearchIcon } from '@/components/Icons';
 // is the JS Tabs bar, drawn as a floating glass island matching the header
 // controls (GlassHeader) and centered under the content column.
 //
-// Screens already pad their scroll content by 100 at the bottom, which
-// clears this bar (TAB_BAR_HEIGHT + FLOAT_MARGIN). It sits at the bottom, so
-// it never covers the GlassHeader.
+// Screens pad their scroll content by useTabBarInset(), which clears this
+// bar (WEB_TAB_BAR: height + float margin). It sits at the bottom, so it
+// never covers the GlassHeader.
 
-const TAB_BAR_HEIGHT = 68;
+const TAB_BAR_HEIGHT = WEB_TAB_BAR.height;
 const TAB_BAR_MAX_WIDTH = 360;
-const FLOAT_MARGIN = Spacing[5];
+const FLOAT_MARGIN = WEB_TAB_BAR.margin;
 const ICON_SIZE = 22;
 
 export default function TabsLayout() {

@@ -39,6 +39,10 @@ export const Colors = {
   borderStrong:'#D4C8BC',
   destructive: '#B5483D',
   overlay:     'rgba(13,16,53,0.5)',
+  // bg at zero alpha: the far end of a fade into bg. Same RGB as bg, so the
+  // gradient never passes through gray the way 'transparent' (black) does.
+  bgClear:     'rgba(255,248,240,0)',
+  bgVeil:      'rgba(255,248,240,0.72)',
 };
 
 export const Radius = {

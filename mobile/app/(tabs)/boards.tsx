@@ -7,6 +7,8 @@ import { Colors, Radius, Typography, Spacing, DisplayScaling, OneLineHeader } fr
 import { Board } from '@/types';
 import { PlusIcon } from '@/components/Icons';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
+import { ScrollEdgeTop } from '@/components/ScrollEdge';
+import { useTabBarInset } from '@/components/TabBarInset';
 import { BoardBento } from '@/components/BoardBento';
 import { webColumn, WEB_CONTENT_MAX_WIDTH } from '@/components/WebFrame';
 
@@ -51,8 +53,10 @@ export default function BoardsScreen() {
 
   const empty = loaded && boards.length === 0;
   const columns = useBoardColumns();
-  // Content starts below the floating glass header, then scrolls under it.
+  // Content starts below the floating glass header, then scrolls under it,
+  // and ends clear of the floating tab bar and search button.
   const headerInset = insets.top + GLASS_HEADER_HEIGHT;
+  const tabBarInset = useTabBarInset();
 
   const titleRow = (
     <View style={styles.titleRow}>
@@ -70,7 +74,7 @@ export default function BoardsScreen() {
       {empty ? (
         <View style={[{ flex: 1, paddingTop: headerInset }, webColumn()]}>
           {titleRow}
-          <View style={[styles.empty, { paddingBottom: insets.bottom + 100 }]}>
+          <View style={[styles.empty, { paddingBottom: tabBarInset + Spacing[5] }]}>
             <View>
               <Text {...DisplayScaling} {...OneLineHeader} style={styles.emptyTitle}>Start a board</Text>
               <Text style={styles.emptyBody}>Group the pieces you save. Each board's cover builds itself from its first four.</Text>
@@ -81,7 +85,7 @@ export default function BoardsScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={[{ paddingTop: headerInset }, webColumn()]} showsVerticalScrollIndicator={false} scrollsToTop={true}>
+        <ScrollView contentContainerStyle={[{ paddingTop: headerInset, paddingBottom: tabBarInset + Spacing[6] }, webColumn()]} showsVerticalScrollIndicator={false} scrollsToTop={true}>
           {titleRow}
           <View style={styles.content}>
             {columns === 1
@@ -98,6 +102,7 @@ export default function BoardsScreen() {
       )}
 
       {/* After the content so it draws on top */}
+      <ScrollEdgeTop fade={GLASS_HEADER_HEIGHT} />
       <GlassHeader />
     </View>
   );
@@ -123,7 +128,7 @@ const styles = StyleSheet.create({
   newBoardBtn: { marginTop: Spacing[4], width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   // One full-width bento per board (a grid on wide web windows, see useBoardColumns).
   // Native keeps its 560 cap (iPad); web is already in the content column.
-  content:   { paddingHorizontal: Spacing.screen, paddingBottom: 100, gap: Spacing[6], width: '100%', ...(Platform.OS === 'web' ? {} : { maxWidth: 560, alignSelf: 'center' as const }) },
+  content:   { paddingHorizontal: Spacing.screen, gap: Spacing[6], width: '100%', ...(Platform.OS === 'web' ? {} : { maxWidth: 560, alignSelf: 'center' as const }) },
   gridRow:   { flexDirection: 'row', gap: Spacing[6] },
   gridCell:  { flex: 1 },
   info:      { paddingTop: Spacing[3], flexDirection: 'row', alignItems: 'baseline', gap: Spacing[3] },

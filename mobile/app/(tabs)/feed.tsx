@@ -12,6 +12,8 @@ import { MasonryGrid } from '@/components/MasonryGrid';
 import { EditorialBento, bentoSize } from '@/components/EditorialBento';
 import { QuickActionsMenu, QuickAction } from '@/components/QuickActionsMenu';
 import { GlassHeader, GLASS_HEADER_HEIGHT } from '@/components/GlassHeader';
+import { ScrollEdgeTop } from '@/components/ScrollEdge';
+import { useTabBarInset } from '@/components/TabBarInset';
 import { webColumn } from '@/components/WebFrame';
 import { FollowingFeed } from '@/components/FollowingFeed';
 import { BookmarkIcon, CloseIcon } from '@/components/Icons';
@@ -197,8 +199,10 @@ export default function FeedScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrollY = useScrollOffset(scrollRef);
 
-  // Content starts below the floating glass header, then scrolls under it.
+  // Content starts below the floating glass header, then scrolls under it,
+  // and ends clear of the floating tab bar and search button.
   const headerInset = insets.top + GLASS_HEADER_HEIGHT;
+  const tabBarInset = useTabBarInset();
 
   // Store order is the ranked feed.
   const feedProducts = useMemo(
@@ -299,7 +303,8 @@ export default function FeedScreen() {
   if (view === 'following') {
     return (
       <View style={styles.root}>
-        <FollowingFeed header={masthead} topInset={headerInset} />
+        <FollowingFeed header={masthead} topInset={headerInset} bottomInset={tabBarInset} />
+        <ScrollEdgeTop fade={GLASS_HEADER_HEIGHT} />
         <GlassHeader />
       </View>
     );
@@ -312,7 +317,7 @@ export default function FeedScreen() {
         showsVerticalScrollIndicator={false}
         scrollsToTop={true}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} progressViewOffset={headerInset} />}
-        contentContainerStyle={[isEmpty ? styles.contentEmpty : [styles.content, { paddingTop: headerInset }], webColumn()]}
+        contentContainerStyle={[isEmpty ? styles.contentEmpty : { paddingTop: headerInset, paddingBottom: tabBarInset + Spacing[5] }, webColumn()]}
         onScroll={handleScroll}
         onLayout={impressions.onViewportLayout}
         scrollEventThrottle={16}
@@ -321,7 +326,7 @@ export default function FeedScreen() {
           // Quiet first load: no coral spinner, no gray boxes
           <ActivityIndicator color={Colors.textLight} style={styles.firstLoad} />
         ) : isEmpty ? (
-          <View style={[styles.empty, { paddingTop: headerInset }]}>
+          <View style={[styles.empty, { paddingTop: headerInset, paddingBottom: tabBarInset + Spacing[6] }]}>
             <Text {...DisplayScaling} style={styles.emptyTitle} accessibilityRole="header">That's everything, for now</Text>
             <Text style={styles.emptyBody}>New pieces land as brands restock. Pull down to refresh.</Text>
           </View>
@@ -373,6 +378,7 @@ export default function FeedScreen() {
       </Animated.ScrollView>
 
       {/* After the scroll view so it draws on top of the content */}
+      <ScrollEdgeTop fade={GLASS_HEADER_HEIGHT} />
       <GlassHeader />
       <QuickActionsMenu
         anchor={quickActions?.anchor ?? null}
@@ -385,7 +391,6 @@ export default function FeedScreen() {
 
 const styles = StyleSheet.create({
   root:   { flex: 1, backgroundColor: Colors.bg },
-  content:      { paddingBottom: 100 },
   contentEmpty: { flexGrow: 1 },
   masthead:      { paddingHorizontal: Spacing.screen, paddingTop: Spacing[4], paddingBottom: Spacing[5] },
   mastheadRow:   { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: Spacing[4], marginBottom: Spacing[5] },
@@ -397,13 +402,13 @@ const styles = StyleSheet.create({
   pageLoad:  { marginTop: Spacing[3], marginBottom: Spacing[5] },
 
   // Designed empty state: full-bleed coral, no product imagery (§2, §9).
-  // Header sits low and left, in the thumb zone, not centered.
+  // Header sits low and left, in the thumb zone (just above the tab bar),
+  // not centered.
   empty: {
     flex:              1,
     justifyContent:    'flex-end',
     backgroundColor:   Colors.accent,
     paddingHorizontal: Spacing.screen,
-    paddingBottom:     Spacing[6] * 4,
   },
   emptyTitle: {
     ...Typography.displayXl,
@@ -420,9 +425,8 @@ const styles = StyleSheet.create({
     flexDirection:  'row',
     alignItems:     'center',
     paddingHorizontal: Spacing.screen,
-    marginTop:      24,
-    marginBottom:   40,
-    gap:            12,
+    marginTop:      Spacing[6],
+    gap:            Spacing[4],
   },
   caughtUpLine: { flex: 1, height: 0.5, backgroundColor: Colors.border },
   caughtUpText: { ...Typography.label, color: Colors.textMuted },
