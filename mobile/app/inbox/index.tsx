@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, TextInput } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, TextInput, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShareStore } from '@/store/useShareStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { ChevronLeftIcon, SearchIcon } from '@/components/Icons';
 import { Colors, Radius, Typography, Spacing, DisplayScaling, OneLineHeader } from '@/lib/theme';
 import { Share } from '@/types';
@@ -20,28 +21,37 @@ function timeAgo(iso: string) {
 
 export default function InboxList() {
   const insets = useSafeAreaInsets();
-  const { inbox, fetchInbox } = useShareStore();
+  const { inbox, inboxLoaded, fetchInbox } = useShareStore();
+  const myId = useAuthStore(s => s.user?.id);
   const [query, setQuery] = useState('');
 
   useEffect(() => { fetchInbox(); }, []);
 
-  // Group shares by sender — each entry is one conversation thread
+  // Group shares by the other person, whichever way they went: each entry is
+  // one conversation, including ones you started that haven't had a reply (#92).
   const conversations = useMemo(() => {
     const groups = new Map<string, { shares: Share[]; profile: Share['profiles'] }>();
     for (const share of inbox) {
-      if (!groups.has(share.sender_id)) {
-        groups.set(share.sender_id, { shares: [], profile: share.profiles });
+      const fromMe = share.sender_id === myId;
+      const otherId = fromMe ? share.recipient_id : share.sender_id;
+      const profile = fromMe ? share.recipient : share.profiles;
+      const group = groups.get(otherId);
+      if (group) {
+        group.shares.push(share);
+        group.profile ??= profile;
+      } else {
+        groups.set(otherId, { shares: [share], profile });
       }
-      groups.get(share.sender_id)!.shares.push(share);
     }
     return Array.from(groups.entries())
-      .map(([senderId, { shares, profile }]) => {
+      .map(([otherId, { shares, profile }]) => {
         const sorted = [...shares].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
         return {
-          senderId,
+          otherId,
           profile,
           latest: sorted[0],
-          unread: sorted.filter(s => !s.read_at).length,
+          latestFromMe: sorted[0].sender_id === myId,
+          unread: sorted.filter(s => s.recipient_id === myId && !s.read_at).length,
         };
       })
       .sort((a, b) => new Date(b.latest.created_at).getTime() - new Date(a.latest.created_at).getTime());
@@ -87,11 +97,16 @@ export default function InboxList() {
           </View>
         )}
 
-        {filtered.length === 0 ? (
+        {!inboxLoaded && inbox.length === 0 ? (
+          // First load: a quiet spinner instead of flashing "Nothing yet".
+          <View style={styles.loading} accessibilityLabel="Loading messages">
+            <ActivityIndicator color={Colors.accent} />
+          </View>
+        ) : filtered.length === 0 ? (
           inbox.length === 0 ? (
             <View style={styles.empty}>
               <Text {...DisplayScaling} {...OneLineHeader} style={styles.emptyTitle}>Nothing yet</Text>
-              <Text style={styles.emptyBody}>When a friend shares a product with you, it'll show up here.</Text>
+              <Text style={styles.emptyBody}>Conversations with friends, and the pieces they share with you, show up here.</Text>
             </View>
           ) : (
             <View style={styles.empty}>
@@ -106,14 +121,15 @@ export default function InboxList() {
             // product_data is null for text-only replies (migration 017), so
             // the latest message isn't guaranteed to carry a product.
             const product = convo.latest.product_data;
-            const preview = convo.latest.message
+            const body = convo.latest.message
               ? convo.latest.message
               : product ? `${product.brand} · ${product.name}` : '';
+            const preview = convo.latestFromMe && body ? `You: ${body}` : body;
             return (
               <Pressable
-                key={convo.senderId}
+                key={convo.otherId}
                 style={styles.row}
-                onPress={() => router.push({ pathname: '/inbox/[userId]', params: { userId: convo.senderId, name } })}
+                onPress={() => router.push({ pathname: '/inbox/[userId]', params: { userId: convo.otherId, name } })}
                 accessibilityRole="button"
                 accessibilityLabel={`${name}${unread ? `, ${convo.unread} unread` : ''}, ${preview}`}
               >
@@ -196,6 +212,7 @@ const styles = StyleSheet.create({
   // 4:5 frame, the feed's ratio; the image is contained inside it.
   thumb:       { width: 40, height: 50, borderRadius: Radius.card, backgroundColor: Colors.stoneSoft, flexShrink: 0 },
 
+  loading:     { paddingTop: Spacing[6], alignItems: 'flex-start' },
   // Copy top-left, like the Boards empty state.
   empty:       { paddingTop: Spacing[5] },
   emptyTitle:  { ...Typography.display, color: Colors.text, marginBottom: Spacing[4] },
