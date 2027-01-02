@@ -1,4 +1,4 @@
--- Tests for 066_account_deletion_fk_fix (#29). Run with supabase/tests/run.sh.
+-- Tests for 068_account_deletion_fk_fix (#29). Run with supabase/tests/run.sh.
 \set ON_ERROR_STOP 1
 
 create schema ad;
@@ -13,7 +13,7 @@ $$;
 -- Every foreign key to a user must let the user go: cascade, or set null
 -- for rows that outlive them. A new table that forgets breaks account
 -- deletion for anyone with a row in it.
-select ad.ok('066 every FK to auth.users/profiles cascades or sets null: ' ||
+select ad.ok('068 every FK to auth.users/profiles cascades or sets null: ' ||
              coalesce(string_agg(format('%s.%s', k.conrelid::regclass, k.conname), ', '), 'none blocking'),
              count(*) = 0)
 from pg_constraint k
@@ -21,7 +21,7 @@ where k.contype = 'f'
   and k.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass)
   and k.confdeltype not in ('c', 'n');
 
-select ad.ok('066 brands.approved_by sets null on delete',
+select ad.ok('068 brands.approved_by sets null on delete',
   (select confdeltype = 'n' from pg_constraint where conname = 'brands_approved_by_fkey'));
 
 -- The admin approved a brand; Bea is another user who follows it and the admin.
@@ -38,9 +38,9 @@ insert into public.follows (follower_id, following_id) values (ad.u('02'), ad.u(
 -- What the delete function does last: delete the auth user.
 delete from auth.users where id = ad.u('01');
 
-select ad.ok('066 deleting a user who approved a brand succeeds',
+select ad.ok('068 deleting a user who approved a brand succeeds',
   not exists (select 1 from auth.users where id = ad.u('01')));
-select ad.ok('066 the brand stays, approved_by cleared',
+select ad.ok('068 the brand stays, approved_by cleared',
   (select approved_by is null and status = 'approved' from public.brands where id = ad.u('20')));
 
 -- Nothing that pointed at the deleted user is left, in any table with a
@@ -57,10 +57,10 @@ begin
     execute format('select count(*) from %s where %I = $1', r.tbl, r.col) into n using ad.u('01');
     if n > 0 then leftover := leftover || format(' %s.%s=%s', r.tbl, r.col, n); end if;
   end loop;
-  perform ad.ok('066 no rows reference the deleted user:' || coalesce(nullif(leftover, ''), ' none'), leftover = '');
+  perform ad.ok('068 no rows reference the deleted user:' || coalesce(nullif(leftover, ''), ' none'), leftover = '');
 end $$;
 
-select ad.ok('066 the other user keeps their profile, board and brand follow',
+select ad.ok('068 the other user keeps their profile, board and brand follow',
   exists (select 1 from public.profiles where id = ad.u('02'))
   and exists (select 1 from public.boards where id = ad.u('11'))
   and exists (select 1 from public.brand_follows where user_id = ad.u('02')));
