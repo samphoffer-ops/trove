@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { createHandler } from './handler.ts';
+import { appleConfigFromEnv, revokeAppleToken } from './apple.ts';
 
 // Deployed as "smooth-api" (see .github/workflows/deploy-functions.yml).
 // What gets deleted, and in what order, is in handler.ts.
@@ -9,9 +10,13 @@ const admin = createClient(
 );
 
 Deno.serve(createHandler({
-  getUserId: async (jwt) => {
+  getUser: async (jwt) => {
     const { data: { user }, error } = await admin.auth.getUser(jwt);
-    return error || !user ? null : user.id;
+    if (error || !user) return null;
+    return {
+      id: user.id,
+      hasAppleIdentity: (user.identities ?? []).some((i) => i.provider === 'apple'),
+    };
   },
   listBoardIds: async (userId) => {
     const { data, error } = await admin.from('boards').select('id').eq('user_id', userId);
@@ -31,6 +36,8 @@ Deno.serve(createHandler({
     const { error } = await admin.storage.from(bucket).remove(paths);
     if (error) throw new Error(`Removing files from ${bucket}: ${error.message}`);
   },
+  // Read per call, so secrets set later work without a redeploy.
+  revokeApple: (code) => revokeAppleToken(code, appleConfigFromEnv((n) => Deno.env.get(n))),
   deleteUser: async (userId) => {
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) throw new Error(error.message);

@@ -87,8 +87,9 @@ function RootLayout() {
           router.replace(profile?.onboarding_completed_at ? '/(tabs)/feed' : '/onboarding');
         });
       } else if (event === 'SIGNED_OUT') {
-        // '/' resolves correctly per-platform: marketing home on web, sign-in on native.
-        router.replace('/');
+        // Right after deleting an account, confirm it (#29). Otherwise '/'
+        // resolves per-platform: marketing home on web, sign-in on native.
+        router.replace(useAuthStore.getState().accountDeleted ? '/account-deleted' : '/');
       } else if (event === 'INITIAL_SESSION') {
         // loading=false is set by setSession above; index.tsx handles initial routing
         if (session) fetchProfile();
@@ -141,6 +142,7 @@ function RootLayout() {
         <Stack.Screen name="profile"      options={{ presentation: 'card' }} />
         <Stack.Screen name="edit-profile" options={{ presentation: 'card' }} />
         <Stack.Screen name="settings"     options={{ presentation: 'card' }} />
+        <Stack.Screen name="account-deleted" options={{ animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="notifications" options={{ presentation: 'card' }} />
         <Stack.Screen name="notifications-primer" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />
         <Stack.Screen name="country"      options={{ presentation: 'card' }} />

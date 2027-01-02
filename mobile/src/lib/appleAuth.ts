@@ -93,3 +93,30 @@ async function saveFirstSignInName(fullName: string, parts: AppleAuthenticationM
     await updateProfile({ display_name: fullName });
   }
 }
+
+// True if the account can sign in with Apple (signed up with it, or linked it).
+export function usesSignInWithApple(user: { identities?: { provider: string }[] | null } | null): boolean {
+  return (user?.identities ?? []).some(i => i.provider === 'apple');
+}
+
+// Apple requires an app to revoke the user's Sign in with Apple token when
+// they delete their account. The revoke happens in the delete-account
+// function, but it needs a fresh authorization code, which only a new
+// Apple prompt on the device can give. Asks for no name or email.
+//
+//   { code }       send it with the delete request
+//   { cancelled }  the user closed the Apple sheet: don't delete
+//   {}             no code available (older build without the native
+//                  module, or Apple errored): delete anyway, and the
+//                  function logs that the token wasn't revoked
+export async function appleCodeForAccountDeletion(): Promise<{ code?: string; cancelled?: boolean }> {
+  const loaded = loadAppleAuth();
+  if (!loaded) return {};
+  try {
+    const credential = await loaded.AppleAuthentication.signInAsync({ requestedScopes: [] });
+    return credential.authorizationCode ? { code: credential.authorizationCode } : {};
+  } catch (e: any) {
+    if (e?.code === 'ERR_REQUEST_CANCELED') return { cancelled: true };
+    return {};
+  }
+}

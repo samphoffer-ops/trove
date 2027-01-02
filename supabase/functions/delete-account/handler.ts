@@ -19,6 +19,12 @@
 // returned, so the user can try again and the retry finishes the job
 // instead of orphaning photos. Every step is safe to repeat.
 //
+// Sign in with Apple (apple.ts): for a user with an Apple identity, the
+// app sends a fresh authorization code and the token is revoked, after the
+// files and before the account. A failed revoke (secrets not set, no code
+// from an older app build, Apple down) is logged and the account is still
+// deleted: the person asked to be deleted, and that must not hang on Apple.
+//
 // The privacy policy (mobile/app/privacy-policy.tsx) and the Settings
 // warning (mobile/app/settings.tsx) describe this; keep the three in step.
 
@@ -30,13 +36,15 @@ export interface StorageFile {
 
 export interface Deps {
   // The user the bearer token belongs to, or null if it isn't valid.
-  getUserId(jwt: string): Promise<string | null>;
+  getUser(jwt: string): Promise<{ id: string; hasAppleIdentity: boolean } | null>;
   // Ids of the boards the user owns.
   listBoardIds(userId: string): Promise<string[]>;
   // One page of the objects directly inside a folder of a bucket.
   listFiles(bucket: string, folder: string, offset: number, limit: number): Promise<StorageFile[]>;
   removeFiles(bucket: string, paths: string[]): Promise<void>;
   deleteUser(userId: string): Promise<void>;
+  // Revokes the Sign in with Apple token for this authorization code.
+  revokeApple(authorizationCode: string): Promise<void>;
   logError?(message: string, error: unknown): void;
 }
 
@@ -80,8 +88,14 @@ export function createHandler(deps: Deps) {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) return json({ error: 'Missing authorization header' }, 401);
 
-    const userId = await deps.getUserId(authHeader.replace('Bearer ', ''));
-    if (!userId) return json({ error: 'Invalid or expired session' }, 401);
+    const user = await deps.getUser(authHeader.replace('Bearer ', ''));
+    if (!user) return json({ error: 'Invalid or expired session' }, 401);
+    const userId = user.id;
+
+    const body = await req.json().catch(() => null);
+    const appleCode = typeof body?.apple_authorization_code === 'string' && body.apple_authorization_code
+      ? body.apple_authorization_code as string
+      : null;
 
     try {
       const boardIds = await deps.listBoardIds(userId);
@@ -90,6 +104,18 @@ export function createHandler(deps: Deps) {
     } catch (e) {
       logError('[delete-account] files not removed, account kept:', e);
       return json({ error: 'Couldn\u2019t delete your photos. Please try again.' }, 500);
+    }
+
+    if (user.hasAppleIdentity) {
+      if (!appleCode) {
+        logError('[delete-account] Apple token not revoked: no authorization code sent', userId);
+      } else {
+        try {
+          await deps.revokeApple(appleCode);
+        } catch (e) {
+          logError('[delete-account] Apple token not revoked, deleting anyway:', e);
+        }
+      }
     }
 
     try {
