@@ -15,6 +15,22 @@
   ],
   "rewrites": [
     {
+      "source": "/b/:slug/og.png",
+      "destination": "/api/board-og?slug=:slug"
+    },
+    {
+      "source": "/b/:slug/get",
+      "destination": "/api/board?slug=:slug&a=get"
+    },
+    {
+      "source": "/b/:slug/seen",
+      "destination": "/api/board?slug=:slug&a=seen"
+    },
+    {
+      "source": "/b/:slug",
+      "destination": "/api/board?slug=:slug"
+    },
+    {
       "source": "/product/:id",
       "destination": "/product/_id"
     },
@@ -48,6 +64,33 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
-  ]
+  ],
+  "functions": {
+    "api/board-og.mjs": {
+      "includeFiles": "api/_assets/**",
+      "maxDuration": 15
+    },
+    "api/board.mjs": {
+      "maxDuration": 10
+    }
+  }
 }
