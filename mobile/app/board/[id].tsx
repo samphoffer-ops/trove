@@ -13,6 +13,7 @@ import { ChevronLeftIcon, DotsIcon, CameraIcon, CheckIcon, ShareIcon } from '@/c
 import { Colors, Radius, Typography, Spacing, Animation, DisplayScaling } from '@/lib/theme';
 import { Board, BoardItem } from '@/types';
 import { WebFrame } from '@/components/WebFrame';
+import { ScrollEdgeTop } from '@/components/ScrollEdge';
 import { arrangeBoard, arrangeRows, leadHeight, sizeRow, BoardRow } from '@/lib/boardLayout';
 import { goBack, openProduct } from '@/lib/navigation';
 import { pickAndUploadImage } from '@/lib/uploadImage';
@@ -376,6 +377,10 @@ export default function BoardDetail() {
           </View>
         )}
       </ScrollView>
+      {/* The back and options buttons scroll with the page, so only a short
+          fade: enough to keep the status bar clear of photos, never over
+          the buttons at rest. */}
+      <ScrollEdgeTop fade={Spacing[3]} />
       <ActionSheet
         visible={boardMenu}
         onCancel={() => setBoardMenu(false)}

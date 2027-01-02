@@ -39,7 +39,7 @@ const ratioOf = (p: Product) => (p.ratio && p.ratio > 0 ? p.ratio : 1.25);
 // Same rule as the main feed (#226): half on screen for half a second.
 const VIEWABILITY = { itemVisiblePercentThreshold: MIN_VISIBLE_FRACTION * 100, minimumViewTime: MIN_VISIBLE_MS };
 
-export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement; topInset?: number }) {
+export function FollowingFeed({ header, topInset = 0, bottomInset = 0 }: { header?: ReactElement; topInset?: number; bottomInset?: number }) {
   const [rows, setRows] = useState<Parameters<typeof groupFeed>[0]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -150,7 +150,7 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.ink} />}
       >
         {header}
-        <View style={styles.empty}>
+        <View style={[styles.empty, { paddingBottom: bottomInset + Spacing[6] }]}>
           <Text {...DisplayScaling} style={styles.emptyTitle} accessibilityRole="header">
             {state === 'error' ? 'Couldn\'t load' : followsAnyone ? 'Quiet, for now' : 'Find your people'}
           </Text>
@@ -176,7 +176,7 @@ export function FollowingFeed({ header, topInset = 0 }: { header?: ReactElement;
       data={entries}
       keyExtractor={e => e.key}
       ListHeaderComponent={header}
-      contentContainerStyle={[styles.content, { paddingTop: topInset }]}
+      contentContainerStyle={{ paddingTop: topInset, paddingBottom: bottomInset + Spacing[6] }}
       renderItem={({ item }) => <Entry entry={item} slotOf={slotOf} />}
       viewabilityConfig={VIEWABILITY}
       onViewableItemsChanged={onViewableItemsChanged}
@@ -270,14 +270,13 @@ function Piece({ product, slot, style, label }: { product: Product; slot: FeedSl
       </View>
       <View style={styles.pieceInfo}>
         <Text style={styles.brand} numberOfLines={1}>{product.brand}</Text>
-        <Text style={styles.price}>{label}</Text>
+        <Text style={styles.price} numberOfLines={1}>{label}</Text>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  content:    { paddingBottom: 120 },
   separator:  { height: StyleSheet.hairlineWidth, backgroundColor: Colors.border, marginVertical: Spacing[6], marginHorizontal: Spacing.screen },
   entry:      { gap: Spacing[4], paddingHorizontal: Spacing.screen },
 
@@ -306,7 +305,7 @@ const styles = StyleSheet.create({
   // Same designed empty state as the main feed: full-bleed coral, header
   // low and left in the thumb zone.
   emptyScroll:{ flexGrow: 1 },
-  empty:      { flex: 1, justifyContent: 'flex-end', backgroundColor: Colors.accent, paddingHorizontal: Spacing.screen, paddingBottom: Spacing[6] * 4 },
+  empty:      { flex: 1, justifyContent: 'flex-end', backgroundColor: Colors.accent, paddingHorizontal: Spacing.screen },
   emptyTitle: { ...Typography.displayXl, color: Colors.bg, marginBottom: Spacing[5] },
   emptyBody:  { ...Typography.body, color: Colors.ink, maxWidth: 300 },
   emptyBtn:   { marginTop: Spacing[6], alignSelf: 'flex-start', backgroundColor: Colors.bg, borderRadius: Radius.full, paddingVertical: Spacing[4], paddingHorizontal: Spacing[6] },

@@ -8,7 +8,7 @@ import { Colors, Radius, Typography, Spacing, DisplayScaling, OneLineHeader } fr
 import { notify, confirmAction } from '@/lib/alerts';
 import { ChevronLeftIcon } from '@/components/Icons';
 import { WebFrame } from '@/components/WebFrame';
-import { goBack } from '@/lib/navigation';
+import { goBack, openExternal } from '@/lib/navigation';
 import { useCountry } from '@/store/useCurrencyStore';
 import { useProductsStore } from '@/store/useProductsStore';
 import { fetchShowAllAudiences, setShowAllAudiences } from '@/lib/tasteAnswers';
@@ -328,6 +328,9 @@ export default function Settings() {
         </Pressable>
         <Pressable style={styles.linkRow} onPress={() => router.push('/terms')}>
           <Text style={styles.linkText}>Terms of Service</Text>
+        </Pressable>
+        <Pressable style={styles.linkRow} onPress={() => openExternal('https://shoptrove.app/contact')} accessibilityRole="link">
+          <Text style={styles.linkText}>Contact support</Text>
         </Pressable>
 
         <View style={styles.divider} />
