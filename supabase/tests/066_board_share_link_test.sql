@@ -108,6 +108,8 @@ do $$ declare r jsonb; s text; p jsonb; begin
     (select array_agg(k order by k) from jsonb_object_keys(r->'pieces'->0) k)
       = array['blurhash', 'brand', 'image', 'name', 'price', 'prices', 'product_id', 'ratio', 'sold_out']);
   perform bs.ok('unknown slug returns null', shared_board('zzzzzzzzzzzz') is null);
+  perform bs.ok('the app resolves a live slug to the Board', shared_board_id(s) = bs.u('b1'));
+  perform bs.ok('and an unknown one to null', shared_board_id('zzzzzzzzzzzz') is null);
   perform bs.fails('signed out cannot call share_board', format('select share_board(%L)', bs.u('b1')));
   perform bs.fails('signed out cannot call board_link_credit', format('select * from board_link_credit(%L, %L)', s, 'sh-live'));
 end $$;
@@ -166,7 +168,7 @@ do $$ declare s text; s2 text; begin
   perform bs.as_user(bs.u('01'));
   perform stop_sharing_board(bs.u('b1'));
   perform bs.as_user(null);
-  perform bs.ok('a stopped link reads as unknown', shared_board(s) is null);
+  perform bs.ok('a stopped link reads as unknown', shared_board(s) is null and shared_board_id(s) is null);
   perform set_config('role', 'none', true);
   perform bs.ok('and credits nobody', not exists (select 1 from board_link_credit(s, 'sh-live')));
   perform bs.as_user(bs.u('01'));

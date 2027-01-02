@@ -11,6 +11,9 @@
       "icon": "./assets/app.icon",
       "supportsTablet": false,
       "bundleIdentifier": "app.shoptrove",
+      "associatedDomains": [
+        "applinks:shoptrove.app"
+      ],
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Trove uses your photo library to let you set a profile photo.",
         "NSCameraUsageDescription": "Trove uses your camera to let you set a profile photo.",

@@ -27,6 +27,12 @@ interface BoardState {
   isProductSaved: (productId: string) => boolean;
   getBoardItems:  (boardId: string) => Promise<BoardItem[]>;
   getSoldOutIds:  (productIds: string[]) => Promise<Set<string>>;
+  /** The Board's public link slug (#230), owner only; null when not shared. */
+  getShareSlug:   (boardId: string) => Promise<string | null>;
+  /** Owner only. Makes the Board public if it isn't and returns its slug. */
+  shareBoard:     (boardId: string) => Promise<{ slug: string | null; error: string | null }>;
+  /** Owner only. The link stops working; sharing again makes a new one. */
+  stopSharing:    (boardId: string) => Promise<string | null>;
   inviteCollaborator: (boardId: string, userId: string) => Promise<void>;
   removeCollaborator: (boardId: string, userId: string) => Promise<void>;
 }
@@ -232,6 +238,26 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       for (const row of data ?? []) active.add(row.id);
     }
     return new Set(ids.filter(id => !active.has(id)));
+  },
+
+  // Public Board links (#230, migration 066). The slug lives in
+  // board_shares, which only the owner can read; share_board and
+  // stop_sharing_board check ownership server-side.
+  async getShareSlug(boardId) {
+    const { data } = await supabase.from('board_shares').select('share_slug').eq('board_id', boardId).maybeSingle();
+    return data?.share_slug ?? null;
+  },
+
+  async shareBoard(boardId) {
+    const { data, error } = await supabase.rpc('share_board', { p_board_id: boardId });
+    if (error || typeof data !== 'string') return { slug: null, error: error?.message ?? 'No link returned' };
+    set(state => ({ boards: state.boards.map(b => (b.id === boardId ? { ...b, is_public: true } : b)) }));
+    return { slug: data, error: null };
+  },
+
+  async stopSharing(boardId) {
+    const { error } = await supabase.rpc('stop_sharing_board', { p_board_id: boardId });
+    return error ? error.message : null;
   },
 
   async inviteCollaborator(boardId, userId) {

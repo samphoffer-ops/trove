@@ -5,14 +5,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBoardStore } from '@/store/useBoardStore';
 import { PrivacySwitch } from '@/components/PrivacySwitch';
 import { Colors, Radius, Typography, Spacing } from '@/lib/theme';
-import { notify } from '@/lib/alerts';
+import { notify, confirmAction } from '@/lib/alerts';
 import { Board } from '@/types';
 
 // Edit-board sheet (#201): rename the board and choose who can see it.
 // Owner only, opened from the board's header. Presented as a native iOS
 // form sheet like board/new (registered in app/_layout.tsx).
 export default function EditBoardSheet() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // shared: the Board has a public link (#230), which going private ends.
+  const { id, shared } = useLocalSearchParams<{ id: string; shared?: string }>();
   const insets = useSafeAreaInsets();
   const fetchBoardById = useBoardStore(s => s.fetchBoardById);
   const updateBoard = useBoardStore(s => s.updateBoard);
@@ -34,8 +35,22 @@ export default function EditBoardSheet() {
   const trimmed = name.trim();
   const changed = !!board && (trimmed !== board.name || isPrivate === board.is_public);
 
-  async function handleSave() {
+  function handleSave() {
     if (!board || !trimmed || !changed || saving) return;
+    if (shared === '1' && isPrivate && board.is_public) {
+      confirmAction(
+        `Make “${trimmed}” private?`,
+        'Its shared link will stop working. If you share it again later, it gets a new link.',
+        'Make private',
+        () => { void save(); },
+      );
+      return;
+    }
+    void save();
+  }
+
+  async function save() {
+    if (!board) return;
     setSaving(true);
     const changes: { name?: string; is_public?: boolean } = {};
     if (trimmed !== board.name) changes.name = trimmed;

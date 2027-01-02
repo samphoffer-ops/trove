@@ -27,6 +27,8 @@
 --     order and sold-out state. No ids of people, no totals, no purchased
 --     marks, no collaborators. Stopped, private and unknown links all
 --     return null, so the page can't tell them apart.
+--   * shared_board_id(slug): anyone. For the app's universal link, which
+--     opens the Board screen (public boards are already readable).
 --   * log_board_link_event(slug, kind): anyone. Counts page opens and
 --     "Get Trove" taps against the Board's owner, with nothing about the
 --     visitor. Piece taps are click_outs logged by the go function.
@@ -199,6 +201,25 @@ $$;
 
 revoke all on function public.shared_board(text) from public;
 grant execute on function public.shared_board(text) to anon, authenticated;
+
+-- For the app: a tapped link (universal link) opens the Board screen itself.
+-- The Board's id is no secret (anyone can already read public boards), and
+-- the screen reads it through the usual RLS.
+create or replace function public.shared_board_id(p_slug text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.id
+  from public.board_shares s
+  join public.boards b on b.id = s.board_id
+  where s.share_slug = p_slug and b.is_public;
+$$;
+
+revoke all on function public.shared_board_id(text) from public;
+grant execute on function public.shared_board_id(text) to anon, authenticated;
 
 -- 5. Measurement without personal data.
 --
