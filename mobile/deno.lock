@@ -24,6 +24,7 @@
         "npm:@sentry/react-native@~8.28.1",
         "npm:@supabase/supabase-js@^2.49.4",
         "npm:@types/react@19.3",
+        "npm:@vercel/og@^1.4.0",
         "npm:expo-apple-authentication@~58.0.3",
         "npm:expo-application@~58.1.2",
         "npm:expo-blur@~58.0.6",

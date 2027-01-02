@@ -39,10 +39,10 @@
 do $$
 begin
   if to_regprocedure('public.boards_guard_privacy()') is null then
-    raise exception 'Run 060_board_privacy.sql before 066_board_share_link.sql';
+    raise exception 'Run 060_board_privacy.sql before 067_board_share_link.sql';
   end if;
   if to_regprocedure('public.my_profile()') is null then
-    raise exception 'Run 065_security_lockdown.sql before 066_board_share_link.sql';
+    raise exception 'Run 065_security_lockdown.sql before 067_board_share_link.sql';
   end if;
 end;
 $$;

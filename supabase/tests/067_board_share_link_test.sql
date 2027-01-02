@@ -1,4 +1,4 @@
--- Tests for 066_board_share_link. Run with supabase/tests/run.sh.
+-- Tests for 067_board_share_link. Run with supabase/tests/run.sh.
 \set ON_ERROR_STOP 1
 
 create schema bs;
@@ -10,14 +10,14 @@ begin
 end $$;
 create function bs.ok(name text, cond boolean) returns void language plpgsql as $$
 begin
-  raise notice '% 066 share: %', case when coalesce(cond, false) then 'PASS' else 'FAIL' end, name;
+  raise notice '% 067 share: %', case when coalesce(cond, false) then 'PASS' else 'FAIL' end, name;
 end $$;
 create function bs.fails(name text, stmt text) returns void language plpgsql as $$
 begin
   execute stmt;
-  raise notice 'FAIL 066 share: % (no error)', name;
+  raise notice 'FAIL 067 share: % (no error)', name;
 exception when others then
-  raise notice 'PASS 066 share: % (%)', name, sqlerrm;
+  raise notice 'PASS 067 share: % (%)', name, sqlerrm;
 end $$;
 create function bs.u(c text) returns uuid language sql immutable as $$
   select ('00000000-0000-0000-0000-0000000066' || c)::uuid

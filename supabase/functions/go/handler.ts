@@ -27,7 +27,7 @@ export type ClickOut = {
 };
 
 // The owner of the live shared Board with this slug, if the product is on
-// it (board_link_credit, migration 066); else null.
+// it (board_link_credit, migration 067); else null.
 export type BoardCredit = { userId: string; boardId: string };
 
 export type Deps = {

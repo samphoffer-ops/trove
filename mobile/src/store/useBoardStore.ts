@@ -240,7 +240,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     return new Set(ids.filter(id => !active.has(id)));
   },
 
-  // Public Board links (#230, migration 066). The slug lives in
+  // Public Board links (#230, migration 067). The slug lives in
   // board_shares, which only the owner can read; share_board and
   // stop_sharing_board check ownership server-side.
   async getShareSlug(boardId) {

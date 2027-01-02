@@ -3,7 +3,7 @@
 // mobile data and link previews see real tags. Used by api/board.mjs;
 // kept free of Vercel and Node APIs so boardPage_test.ts can run it.
 //
-// Everything on the page comes from shared_board(slug) (migration 066),
+// Everything on the page comes from shared_board(slug) (migration 067),
 // which returns only the Board's name, the owner's display name, the cover
 // photo and, per piece, image, brand, name, price, order and sold-out
 // state. Stopped, private and unknown links all get the same page.
@@ -17,7 +17,7 @@
 export const SITE_URL = 'https://shoptrove.app';
 
 // Public client values, the same ones scripts/build-web.mjs builds the site
-// with (the anon key is safe to ship; RLS and 066's grants protect data).
+// with (the anon key is safe to ship; RLS and 067's grants protect data).
 export const SUPABASE_URL = 'https://xxyserlkigllpmtxzlsa.supabase.co';
 export const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4eXNlcmxraWdsbHBtdHh6bHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2MjQ2NzEsImV4cCI6MjA5NzIwMDY3MX0.69xsoMopJi39sCbHmQZC3I-AeZiP-aKg9KQns4CS6uk';
@@ -30,7 +30,7 @@ export const GET_APP_URL = APP_STORE_ID ? `https://apps.apple.com/app/id${APP_ST
 
 export const SUPPORT_EMAIL = 'support@shoptrove.app';
 
-// Same alphabet and length as public.new_share_slug() (066).
+// Same alphabet and length as public.new_share_slug() (067).
 export const SLUG = /^[a-km-np-z2-9]{12}$/;
 
 // Theme tokens (mobile/src/lib/theme.ts). Plain values here because this
@@ -65,7 +65,7 @@ export async function fetchSharedBoard(slug, fetchImpl = fetch) {
   return board && typeof board === 'object' && Array.isArray(board.pieces) ? board : null;
 }
 
-/** Counts a page open or a "Get Trove" tap (log_board_link_event, 066). */
+/** Counts a page open or a "Get Trove" tap (log_board_link_event, 067). */
 export async function logLinkEvent(slug, kind, fetchImpl = fetch) {
   if (!SLUG.test(slug)) return;
   await fetchImpl(`${SUPABASE_URL}/rest/v1/rpc/log_board_link_event`, {
