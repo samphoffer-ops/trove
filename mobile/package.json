@@ -10,7 +10,7 @@
     "start:dev": "expo start --dev-client",
     "build:dev:ios": "eas build --profile development --platform ios",
     "device:register": "eas device:create",
-    "test": "deno test --allow-env --allow-read src/lib/"
+    "test": "deno test --allow-env --allow-read src/lib/ api/_lib/"
   },
   "dependencies": {
     "@expo-google-fonts/young-serif": "^0.4.0",
