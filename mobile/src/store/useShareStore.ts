@@ -5,7 +5,11 @@ import { Product, Share } from '@/types';
 import { CONTENT_FILTER_CODE, type SendError } from '@/lib/moderation';
 
 interface ShareState {
+  /** Every share you sent or received, newest first (#92). */
   inbox:        Share[];
+  /** False until the first fetchInbox finishes, so the inbox can show a loading state. */
+  inboxLoaded:  boolean;
+  /** Shares sent to you that you haven't read. */
   unreadCount:  number;
   fetchInbox:   () => Promise<void>;
   /**
@@ -20,18 +24,36 @@ interface ShareState {
 
 export const useShareStore = create<ShareState>((set, get) => ({
   inbox:       [],
+  inboxLoaded: false,
   unreadCount: 0,
 
   async fetchInbox() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const { data } = await supabase
-      .from('shares')
-      .select(`*, profiles!shares_sender_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
-      .eq('recipient_id', user.id)
-      .order('created_at', { ascending: false });
-    const inbox = (data ?? []) as Share[];
-    set({ inbox, unreadCount: inbox.filter(s => !s.read_at).length });
+    // Both directions, so a conversation you started shows before the other
+    // person replies (#92). RLS (048) already hides what someone you blocked
+    // sent you; your own sent rows to them stay readable, so drop those here.
+    const [{ data, error }, { data: blocks }] = await Promise.all([
+      supabase
+        .from('shares')
+        .select(`*, profiles!shares_sender_id_fkey(${PUBLIC_PROFILE_COLUMNS}), recipient:profiles!shares_recipient_id_fkey(${PUBLIC_PROFILE_COLUMNS})`)
+        .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
+        .order('created_at', { ascending: false }),
+      supabase.from('user_blocks').select('blocked_id'),
+    ]);
+    if (error) {
+      // Keep what's on screen; just stop the loading state.
+      set({ inboxLoaded: true });
+      return;
+    }
+    const blocked = new Set((blocks ?? []).map(b => b.blocked_id as string));
+    const inbox = ((data ?? []) as Share[]).filter(s =>
+      !blocked.has(s.sender_id === user.id ? s.recipient_id : s.sender_id));
+    set({
+      inbox,
+      inboxLoaded: true,
+      unreadCount: inbox.filter(s => s.recipient_id === user.id && !s.read_at).length,
+    });
   },
 
   async sendShare(recipientIds, product, message) {

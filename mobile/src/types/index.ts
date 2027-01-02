@@ -96,5 +96,8 @@ export interface Share {
   message?: string | null;
   read_at: string | null;
   created_at: string;
+  /** The sender's public profile. */
   profiles?: Profile;
+  /** The recipient's public profile (the inbox selects it, #92). */
+  recipient?: Profile;
 }
