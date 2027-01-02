@@ -45,5 +45,5 @@ const styles = StyleSheet.create({
   copy:     { ...Typography.body, color: Colors.textMuted, marginBottom: Spacing[3], maxWidth: 340 },
   doneBtn:  { backgroundColor: Colors.accent, borderRadius: Radius.full, paddingVertical: 16, alignItems: 'center' },
   pressed:  { opacity: 0.85 },
-  doneText: { ...Typography.cardTitle, color: Colors.surface },
+  doneText: { ...Typography.cardTitle, color: Colors.text },
 });
