@@ -2,6 +2,9 @@
 // GET /functions/v1/go?p=<productId>&u=<userId> in the browser, and this
 // answers with a 302 to the brand's site. Links shared from the app add
 // s=share (#138), so a friend's tap is logged apart from the sharer's own.
+// Taps on a public Board page (#230) carry b=<share_slug> instead of a user
+// id: the tap is credited to the Board's owner, looked up server-side, so
+// the page never exposes who that is.
 //
 // Never an open redirect: the destination is always products.url for an
 // active product, read server-side. Nothing in the request picks where the
@@ -18,7 +21,14 @@ export type ActiveProduct = { id: string; url: string };
 // via is set only for shared links; u is then the sharer, not the tapper.
 // feedId is the app's feed request id (f=, #226) when the tap started from
 // a feed card, so the click-out joins to that feed's impressions.
-export type ClickOut = { userId: string; productId: string; url: string; via?: 'share'; feedId?: string };
+export type ClickOut = {
+  userId: string; productId: string; url: string;
+  via?: 'share' | 'board_link'; feedId?: string; boardId?: string;
+};
+
+// The owner of the live shared Board with this slug, if the product is on
+// it (board_link_credit, migration 067); else null.
+export type BoardCredit = { userId: string; boardId: string };
 
 export type Deps = {
   // Returns the product only if it exists and is active, else null.
@@ -28,12 +38,15 @@ export type Deps = {
   // blocks the plain not-found answer.
   isArchived?: (id: string) => Promise<boolean>;
   logClickOut: (click: ClickOut) => Promise<void>;
+  // Optional so a deploy without it still redirects; b= is then ignored.
+  findBoardCredit?: (slug: string, productId: string) => Promise<BoardCredit | null>;
   // Keeps logging alive after the response is sent (EdgeRuntime.waitUntil).
   defer: (work: Promise<unknown>) => void;
   skimlinksPublisherId?: string;
 };
 
 const MAX_ID_LENGTH = 200;
+const SLUG = /^[a-km-np-z2-9]{12}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Same Skimlinks server-side wrapper the app used to build client-side:
@@ -113,7 +126,17 @@ export function createHandler(deps: Deps) {
     // without logging. Signed-out taps aren't logged, same as the app's
     // own event logger, since events.user_id is required.
     const userId = params.get('u') ?? '';
-    if (req.method === 'GET' && UUID.test(userId)) {
+    const slug = params.get('b') ?? '';
+    if (req.method === 'GET' && SLUG.test(slug) && deps.findBoardCredit) {
+      const credit = deps.findBoardCredit;
+      deps.defer(
+        credit(slug, product.id)
+          .then(c => c && deps.logClickOut({
+            userId: c.userId, productId: product!.id, url: destination, via: 'board_link', boardId: c.boardId,
+          }))
+          .catch(e => console.error('[go] board click_out not logged:', e)),
+      );
+    } else if (req.method === 'GET' && UUID.test(userId)) {
       const click: ClickOut = { userId, productId: product.id, url: destination };
       if (params.get('s') === 'share') click.via = 'share';
       const feedId = params.get('f') ?? '';

@@ -31,7 +31,14 @@ Deno.serve(createHandler({
     if (error) throw error;
     return !!data;
   },
-  logClickOut: async ({ userId, productId, url, via, feedId }) => {
+  findBoardCredit: async (slug, productId) => {
+    const { data, error } = await admin
+      .rpc('board_link_credit', { p_slug: slug, p_product_id: productId })
+      .maybeSingle<{ user_id: string; board_id: string }>();
+    if (error) throw error;
+    return data ? { userId: data.user_id, boardId: data.board_id } : null;
+  },
+  logClickOut: async ({ userId, productId, url, via, feedId, boardId }) => {
     const properties: Record<string, string> = { url, source: 'go' };
     if (via) properties.via = via;
     if (feedId) properties.feed_id = feedId;
@@ -39,6 +46,7 @@ Deno.serve(createHandler({
       user_id:    userId,
       type:       'click_out',
       product_id: productId,
+      board_id:   boardId ?? null,
       properties,
     });
     // A u= that isn't a real user fails the FK and is dropped here.

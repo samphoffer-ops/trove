@@ -165,3 +165,35 @@ Deno.test('archived product, HEAD: 410 with no body', async () => {
   assertEquals(res.status, 410);
   assertEquals(await res.text(), '');
 });
+
+const SLUG = 'abcdefghjkmn';
+const OWNER = '11111111-2222-4333-8444-555555555555';
+const BOARD = '99999999-2222-4333-8444-555555555555';
+
+Deno.test('board link tap: credited to the Board owner, not any u=', async () => {
+  const { go, logged } = setup({
+    findBoardCredit: async (slug, productId) =>
+      slug === SLUG && productId === 'shop-123' ? { userId: OWNER, boardId: BOARD } : null,
+  });
+  const res = await go(`p=shop-123&b=${SLUG}&u=${USER}`);
+  assertEquals(res.status, 302);
+  assertEquals(logged, [{
+    userId: OWNER, productId: 'shop-123', url: 'https://brand.example/products/tee', via: 'board_link', boardId: BOARD,
+  }]);
+});
+
+Deno.test('board link tap with a dead slug: redirects, logs nothing', async () => {
+  const { go, logged } = setup({ findBoardCredit: async () => null });
+  const res = await go(`p=shop-123&b=${SLUG}`);
+  assertEquals(res.status, 302);
+  assertEquals(logged.length, 0);
+});
+
+Deno.test('malformed slug: falls back to u=', async () => {
+  let asked = false;
+  const { go, logged } = setup({ findBoardCredit: async () => { asked = true; return null; } });
+  await go(`p=shop-123&b=NOT-A-SLUG&u=${USER}`);
+  assertEquals(asked, false);
+  assertEquals(logged.length, 1);
+  assertEquals(logged[0].userId, USER);
+});

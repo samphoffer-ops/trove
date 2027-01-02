@@ -130,6 +130,7 @@ function RootLayout() {
             card; the screen animates itself (lib/sharedTransition.ts). */}
         <Stack.Screen name="product/[id]" options={{ presentation: 'transparentModal', animation: 'none' }} />
         <Stack.Screen name="board/[id]"   options={{ presentation: 'card' }} />
+        <Stack.Screen name="b/[slug]"     options={{ presentation: 'card', animation: 'none' }} />
         <Stack.Screen name="board/new"    options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />
         <Stack.Screen name="board/edit"   options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />
         <Stack.Screen name="save"         options={{ presentation: 'formSheet', sheetAllowedDetents: [0.5, 1.0], sheetInitialDetentIndex: 0, sheetGrabberVisible: true, contentStyle: { backgroundColor: Colors.bg } }} />

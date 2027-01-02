@@ -3,7 +3,9 @@ import { insertRows } from '@/lib/impressionCore';
 import { slotProperties } from '@/lib/impressions';
 
 // dwell (#226): ms a product page was open, in the foreground.
-export type EventType = 'save' | 'product_open' | 'click_out' | 'not_for_me' | 'dwell';
+// board_share (#230): the owner sent a Board's public link from the share
+// sheet. The page's own opens and taps are counted server-side (067).
+export type EventType = 'save' | 'product_open' | 'click_out' | 'not_for_me' | 'dwell' | 'board_share';
 
 type EventExtras = { boardId?: string; properties?: Record<string, unknown> };
 

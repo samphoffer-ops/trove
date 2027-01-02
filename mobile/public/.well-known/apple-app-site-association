@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID_TBD.app.shoptrove"],
+        "components": [
+          { "/": "/b/????????????", "comment": "A shared Board (#230): 12-character slug" }
+        ]
+      }
+    ]
+  }
+}

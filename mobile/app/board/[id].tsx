@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, ActionSheetIOS, Platform, LayoutChangeEvent } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, ActionSheetIOS, Platform, LayoutChangeEvent, Share } from 'react-native';
 import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
 import { Image } from 'expo-image';
 import { productPlaceholder } from '@/lib/placeholder';
@@ -9,7 +9,7 @@ import { useCountry, useCurrencyStore } from '@/store/useCurrencyStore';
 import { formatMoney } from '@/lib/currency';
 import { useBoardStore } from '@/store/useBoardStore';
 import { ActionSheet } from '@/components/ActionSheet';
-import { ChevronLeftIcon, DotsIcon, CameraIcon, CheckIcon } from '@/components/Icons';
+import { ChevronLeftIcon, DotsIcon, CameraIcon, CheckIcon, ShareIcon } from '@/components/Icons';
 import { Colors, Radius, Typography, Spacing, Animation, DisplayScaling } from '@/lib/theme';
 import { Board, BoardItem } from '@/types';
 import { WebFrame } from '@/components/WebFrame';
@@ -19,6 +19,8 @@ import { goBack, openProduct } from '@/lib/navigation';
 import { pickAndUploadImage } from '@/lib/uploadImage';
 import { notify, confirmAction } from '@/lib/alerts';
 import * as haptics from '@/lib/haptics';
+import { boardLinkUrl } from '@/lib/boardLink';
+import { logEvent } from '@/lib/events';
 
 // Board detail (#228, docs/design-spec.md §7 Boards): a page from a magazine,
 // not a save folder. The name in Young Serif, the owner's name under it, one
@@ -40,13 +42,16 @@ export default function BoardDetail() {
   const { user } = useAuthStore();
   const { currency } = useCountry();
   const rates = useCurrencyStore(s => s.rates);
-  const { fetchBoardById, getBoardItems, getSoldOutIds, setCover, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased, deleteBoard } = useBoardStore();
+  const { fetchBoardById, getBoardItems, getSoldOutIds, setCover, setCoverImage, removeFromBoard, markPurchased, unmarkPurchased, deleteBoard, getShareSlug, shareBoard, stopSharing } = useBoardStore();
   const [board,      setBoard]      = useState<Board | null>(null);
   const [items,      setItems]      = useState<BoardItem[]>([]);
   const [soldOut,    setSoldOut]    = useState<Set<string>>(() => new Set());
   const [menu,       setMenu]       = useState<MenuTarget | null>(null);
   const [boardMenu,  setBoardMenu]  = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  // The public link's slug (#230), read only for the owner; null = not shared.
+  const [shareSlug,  setShareSlug]  = useState<string | null>(null);
+  const [sharing,    setSharing]    = useState(false);
   const [pageWidth,  setPageWidth]  = useState(0);
   // Each image's real shape (width / height) once it loads; until then the
   // stored ratio (height / width), so the page lays out before images arrive.
@@ -54,7 +59,10 @@ export default function BoardDetail() {
 
   const load = useCallback(() => {
     if (!id) return;
-    fetchBoardById(id).then(setBoard);
+    fetchBoardById(id).then(b => {
+      setBoard(b);
+      if (b?.isOwner) getShareSlug(b.id).then(setShareSlug);
+    });
     getBoardItems(id).then(next => {
       setItems(next);
       getSoldOutIds(next.map(i => i.product_id)).then(setSoldOut);
@@ -88,7 +96,7 @@ export default function BoardDetail() {
     n + (i.product_data.prices?.[totalCurrency] ?? i.product_data.price * (rates[totalCurrency] ?? 1)), 0);
   const allSoldOut = items.length > 0 && items.every(i => soldOut.has(i.product_id));
   const ownerMeta = [
-    !board.is_public ? 'Private' : null,
+    !board.is_public ? 'Private' : shareSlug ? 'Link shared' : null,
     items.length === 0 ? null : allSoldOut ? 'All sold out' : `${formatMoney(total, totalCurrency)} total at time of listing`,
   ].filter(Boolean).join('  ·  ');
 
@@ -165,11 +173,69 @@ export default function BoardDetail() {
     }
   }
 
+  // Share (#230): the owner's alone. A Board gets a public link the first
+  // time its owner shares it; a private Board asks first, because sharing
+  // makes it public. The native share sheet carries the bare URL so
+  // Messages and others build the rich preview from the page's tags.
+  function share() {
+    if (!board || sharing) return;
+    if (!board.is_public) {
+      confirmAction(
+        `Share “${board.name}”?`,
+        'Sharing makes this board public. Anyone with the link can see it, and it shows on your profile.',
+        'Make public and share',
+        () => { void sendLink(); },
+        { destructive: false },
+      );
+      return;
+    }
+    void sendLink();
+  }
+
+  async function sendLink() {
+    if (!board) return;
+    setSharing(true);
+    const { slug, error } = await shareBoard(board.id);
+    setSharing(false);
+    if (error || !slug) { notify('Couldn\'t share', 'Check your connection and try again.'); return; }
+    setShareSlug(slug);
+    setBoard(prev => prev && { ...prev, is_public: true });
+    const url = boardLinkUrl(slug);
+    try {
+      const result = await Share.share(Platform.OS === 'ios' ? { url } : { message: url, url });
+      if (result.action === Share.sharedAction) {
+        logEvent('board_share', null, {
+          boardId: board.id,
+          properties: result.activityType ? { activity: result.activityType } : {},
+        });
+      }
+    } catch {
+      // Web without navigator.share: hand over the link to copy.
+      notify('Board link', url);
+    }
+  }
+
+  function confirmStopSharing() {
+    const target = board!;
+    confirmAction(
+      `Stop sharing “${target.name}”?`,
+      'The link will stop working for anyone who has it. If you share the board again, it gets a new link.',
+      'Stop sharing',
+      async () => {
+        setShareSlug(null);
+        const error = await stopSharing(target.id);
+        if (error) { notify('Couldn\'t stop sharing', 'Check your connection and try again.'); load(); }
+      },
+    );
+  }
+
   // The board's own menu (#240), the owner's alone: editing the name and
-  // privacy (#201), and deleting it, in red, like an album's menu in Photos.
+  // privacy (#201), stopping its link (#230), and deleting it, in red, like
+  // an album's menu in Photos.
   function boardMenuOptions() {
     return [
-      { label: 'Edit board', run: () => router.push({ pathname: '/board/edit', params: { id: board!.id } }) },
+      { label: 'Edit board', run: () => router.push({ pathname: '/board/edit', params: { id: board!.id, shared: shareSlug ? '1' : undefined } }) },
+      ...(shareSlug ? [{ label: 'Stop sharing', run: confirmStopSharing }] : []),
       { label: 'Delete board', destructive: true, run: confirmDelete },
     ];
   }
@@ -265,7 +331,12 @@ export default function BoardDetail() {
                 <CameraIcon size={18} />
               </Pressable>
             )}
-            {/* Edit and delete (#201, #240): the owner's alone, not an editor's */}
+            {/* Share (#230), edit and delete (#201, #240): the owner's alone, not an editor's */}
+            {isOwner && (
+              <Pressable style={styles.iconBtn} onPress={share} disabled={sharing} hitSlop={8} accessibilityRole="button" accessibilityLabel="Share board" accessibilityHint="Sends a link anyone can open">
+                <ShareIcon color={Colors.text} size={18} />
+              </Pressable>
+            )}
             {isOwner && (
               <Pressable style={styles.iconBtn} onPress={openBoardMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Board options">
                 <DotsIcon color={Colors.text} size={18} />
