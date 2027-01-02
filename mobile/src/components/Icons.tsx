@@ -102,6 +102,16 @@ export function InboxIcon({ color = '#0B0C1D', size = 22 }: { color?: ColorValue
   );
 }
 
+// Direct messages (#94): a speech bubble, drawn on the same 24 grid and
+// 1.8 stroke as the header's other glyphs.
+export function MessageIcon({ color = '#0B0C1D', size = 22 }: { color?: ColorValue; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.44L3 20.5l1.56-5.4A8.5 8.5 0 1 1 21 11.5z" />
+    </Svg>
+  );
+}
+
 export function UserPlusIcon({ color = '#0B0C1D', size = 20 }: { color?: ColorValue; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
